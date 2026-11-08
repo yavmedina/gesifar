@@ -36,17 +36,16 @@ if(!$profesional) {
 // Obtener últimas solicitudes (si las hay)
 $query_sol = "SELECT 
     s.id_solicitud,
-    s.numero_solicitud,
-    s.fecha,
-    s.tipo_solicitud,
-    a.descripcion AS area_nombre,
+    s.codigo_solicitud,
+    s.fecha_solicitud,
+    s.servicio,
+    s.id_estado,
     e.descripcion AS estado_nombre,
     (SELECT COUNT(*) FROM detalle_solicitud WHERE id_solicitud = s.id_solicitud) as items
 FROM solicitud s
-JOIN area a ON s.id_area = a.id_area
-JOIN estado e ON s.id_estado = e.id_estado
-WHERE s.id_profesional_solicitante = :dni
-ORDER BY s.fecha DESC, s.hora DESC
+JOIN estado_solicitud e ON s.id_estado = e.id_estado
+WHERE s.dni_profesional = :dni
+ORDER BY s.fecha_solicitud DESC
 LIMIT 10";
 
 $stmt_sol = $db->prepare($query_sol);
@@ -57,10 +56,10 @@ $solicitudes = $stmt_sol->fetchAll(PDO::FETCH_ASSOC);
 // Estadísticas
 $query_stats = "SELECT 
     COUNT(*) as total_solicitudes,
-    COUNT(CASE WHEN id_estado = 3 THEN 1 END) as entregadas,
+    COUNT(CASE WHEN id_estado IN (5, 6) THEN 1 END) as entregadas,
     COUNT(CASE WHEN id_estado = 1 THEN 1 END) as pendientes
 FROM solicitud 
-WHERE id_profesional_solicitante = :dni";
+WHERE dni_profesional = :dni";
 $stmt_stats = $db->prepare($query_stats);
 $stmt_stats->bindParam(':dni', $dni);
 $stmt_stats->execute();
@@ -163,8 +162,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                         <tr>
                             <th>Nº Solicitud</th>
                             <th>Fecha</th>
-                            <th>Tipo</th>
-                            <th>Área</th>
+                            <th>Servicio</th>
                             <th>Items</th>
                             <th>Estado</th>
                         </tr>
@@ -172,13 +170,18 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                     <tbody>
                         <?php foreach($solicitudes as $sol): ?>
                             <tr>
-                                <td><strong><?php echo htmlspecialchars($sol['numero_solicitud']); ?></strong></td>
-                                <td><?php echo date('d/m/Y', strtotime($sol['fecha'])); ?></td>
-                                <td><?php echo ucfirst(str_replace('_', ' ', $sol['tipo_solicitud'])); ?></td>
-                                <td><?php echo htmlspecialchars($sol['area_nombre']); ?></td>
+                                <td><strong><?php echo htmlspecialchars($sol['codigo_solicitud']); ?></strong></td>
+                                <td><?php echo date('d/m/Y H:i', strtotime($sol['fecha_solicitud'])); ?></td>
+                                <td><?php echo htmlspecialchars($sol['servicio']) ?: '-'; ?></td>
                                 <td><?php echo $sol['items']; ?></td>
                                 <td>
-                                    <span class="badge-<?php echo strtolower($sol['estado_nombre']); ?>">
+                                    <?php
+                                    $badge = 'badge-pendiente';
+                                    if(in_array($sol['id_estado'], [2, 3])) $badge = 'badge-aprobada';
+                                    if($sol['id_estado'] == 4) $badge = 'badge-rechazada';
+                                    if(in_array($sol['id_estado'], [5, 6])) $badge = 'badge-entregada';
+                                    ?>
+                                    <span class="<?php echo $badge; ?>">
                                         <?php echo htmlspecialchars($sol['estado_nombre']); ?>
                                     </span>
                                 </td>

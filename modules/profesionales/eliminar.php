@@ -34,7 +34,7 @@ if(!$profesional) {
 }
 
 // Verificar si tiene solicitudes
-$query_sol = "SELECT COUNT(*) as total FROM solicitud WHERE id_profesional_solicitante = :dni";
+$query_sol = "SELECT COUNT(*) as total FROM solicitud WHERE dni_profesional = :dni";
 $stmt_sol = $db->prepare($query_sol);
 $stmt_sol->bindParam(':dni', $dni);
 $stmt_sol->execute();

@@ -41,8 +41,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $matricula = trim($_POST['matricula']);
     $id_profesion = (int)$_POST['id_profesion'];
     
-    if(empty($nombre) || empty($apellido) || $id_profesion == 0) {
+    if(empty($nombre) || empty($apellido) || empty($matricula) || $id_profesion == 0) {
         $error = "Por favor complete todos los campos obligatorios";
+    } elseif(!preg_match('/^[0-9]{5,6}$/', $matricula)) {
+        $error = "La matrícula debe contener solo números, de 5 ó 6 dígitos";
     } else {
         try {
             $query = "UPDATE profesional_solicitante SET
@@ -121,8 +123,12 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>Matrícula Profesional</label>
-                        <input type="text" name="matricula" value="<?php echo htmlspecialchars($profesional['matricula']); ?>">
+                        <label>Matrícula Profesional <span class="required">*</span></label>
+                        <input type="text" name="matricula" required value="<?php echo htmlspecialchars($profesional['matricula']); ?>"
+                               inputmode="numeric" pattern="[0-9]{5,6}" maxlength="6"
+                               title="Solo números, 5 ó 6 dígitos"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                        <small>Solo números, 5 ó 6 dígitos. Se usa para ingresar al portal de solicitudes</small>
                     </div>
                     
                     <div class="form-group">

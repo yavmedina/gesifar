@@ -93,10 +93,10 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
         </div>
         
         <!-- Datos del profesional -->
-        <div class="detail-card">
+        <div class="detail-card detail-card-centered">
             <h2><?php echo htmlspecialchars($profesional['apellido'] . ', ' . $profesional['nombre']); ?></h2>
             
-            <div class="detail-grid">
+            <div class="detail-grid detail-grid-compact">
                 <div class="detail-row">
                     <span class="detail-label">DNI:</span>
                     <span class="detail-value"><?php echo htmlspecialchars($profesional['dni_profesional_solicitante']); ?></span>

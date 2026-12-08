@@ -19,10 +19,16 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
         $error = "Complete DNI y Matrícula";
     } else {
         // Buscar profesional
-        $query = "SELECT p.*, pr.descripcion as profesion_nombre
-                  FROM profesional p
-                  JOIN profesion pr ON p.id_profesion = pr.id_profesion
-                  WHERE p.dni = :dni AND p.matricula = :matricula AND p.activo = 1";
+        $query = "SELECT ps.dni_profesional_solicitante AS dni,
+                         ps.nombre,
+                         ps.apellido,
+                         ps.matricula,
+                         pr.descripcion AS profesion_nombre
+                  FROM profesional_solicitante ps
+                  JOIN profesion pr ON ps.id_profesion = pr.id_profesion
+                  WHERE ps.dni_profesional_solicitante = :dni
+                    AND ps.matricula = :matricula
+                    AND ps.activo = 1";
         $stmt = $db->prepare($query);
         $stmt->bindParam(':dni', $dni);
         $stmt->bindParam(':matricula', $matricula);
@@ -89,9 +95,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
             $nombre_completo = $profesional['apellido'] . ', ' . $profesional['nombre'];
             $stmt->bindParam(':codigo', $codigo);
             $stmt->bindParam(':dni', $profesional['dni']);
-            $stmt->bindParam(':id_prof', $profesional['id_profesional']);
+            $stmt->bindValue(':id_prof', null, PDO::PARAM_NULL); // profesional_solicitante no tiene id numérico: la relación es por dni_profesional
             $stmt->bindParam(':nombre', $nombre_completo);
-            $stmt->bindParam(':servicio', $profesional['servicio']);
+            $stmt->bindValue(':servicio', $profesional['servicio'] ?? null); // pendiente: el profesional todavía no tiene área asignada
             $stmt->bindParam(':obs', $observaciones);
             $stmt->execute();
             
@@ -174,12 +180,18 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
                 
                 <div class="form-group">
                     <label>DNI <span class="required">*</span></label>
-                    <input type="text" name="dni" required placeholder="Ej: 12345678" autofocus>
+                    <input type="text" name="dni" required placeholder="Ej: 12345678" autofocus
+                           inputmode="numeric" pattern="[0-9]{8}" maxlength="8"
+                           title="El DNI debe contener 8 dígitos (sin puntos)"
+                           oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
                 
                 <div class="form-group">
                     <label>Matrícula Profesional <span class="required">*</span></label>
-                    <input type="text" name="matricula" required placeholder="Ej: MN 123456">
+                    <input type="text" name="matricula" required placeholder="Ej: 123456"
+                           inputmode="numeric" pattern="[0-9]{5,6}" maxlength="6"
+                           title="Solo números, 5 ó 6 dígitos"
+                           oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
                 
                 <button type="submit" class="btn btn-primary w-100">Validar y Continuar</button>
@@ -197,7 +209,7 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
             
             <div class="info-profesional">
                 <strong>👨‍⚕️ <?php echo htmlspecialchars($profesional['apellido'] . ', ' . $profesional['nombre']); ?></strong><br>
-                <small><?php echo htmlspecialchars($profesional['profesion_nombre']); ?> | <?php echo htmlspecialchars($profesional['servicio']); ?></small>
+                <small><?php echo htmlspecialchars($profesional['profesion_nombre']); ?><?php if(!empty($profesional['servicio'])): ?> | <?php echo htmlspecialchars($profesional['servicio']); ?><?php endif; ?></small>
             </div>
             
             <?php if($error): ?>

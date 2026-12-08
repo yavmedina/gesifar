@@ -339,6 +339,29 @@ tr:hover {
     border-bottom: 1px solid #f3f4f6;
 }
 
+/* Variante compacta: filas "etiqueta: valor" en una card ancha.
+   La etiqueta tiene ancho fijo y el valor queda pegado a ella. */
+.detail-grid-compact {
+    column-gap: 40px;
+}
+
+.detail-grid-compact .detail-row {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 10px;
+}
+
+/* Variante centrada: card tipo "ficha" (título y datos al centro) */
+.detail-card-centered h2 {
+    text-align: center;
+}
+
+.detail-card-centered .detail-grid {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
 .detail-row:last-child {
     border-bottom: none;
 }

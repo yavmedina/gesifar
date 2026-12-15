@@ -267,9 +267,9 @@ $presentaciones = $db->query("SELECT * FROM presentaciones WHERE activo = 1 ORDE
                     <div class="form-group">
                         <label>Clasificación ABC</label>
                         <select name="clasificacion_abc">
-                            <option value="C">C - Bajo valor/volumen</option>
-                            <option value="B">B - Valor/volumen medio</option>
-                            <option value="A">A - Alto valor/volumen</option>
+                            <option value="C">C - Valor/Volumen Bajo</option>
+                            <option value="B">B - Valor/Volumen Medio</option>
+                            <option value="A">A - Valor/Volumen Alto</option>
                         </select>
                     </div>
                 </div>

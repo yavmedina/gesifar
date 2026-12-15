@@ -6,3 +6,25 @@
 .form-container {
     max-width: 700px;
 }
+
+/* Casillas de áreas: se acomodan en columnas según el ancho disponible */
+.areas-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px 20px;
+    padding: 12px 15px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.areas-grid label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-weight: normal;
+}
+
+.areas-grid input[type="checkbox"] {
+    width: auto;
+}

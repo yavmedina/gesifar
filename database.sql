@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Dec 08, 2026 at 02:23 AM
+-- Generation Time: Dec 15, 2026 at 03:34 AM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.30
 
@@ -525,7 +525,8 @@ INSERT INTO `permisos` (`id_permiso`, `nombre`, `descripcion`, `modulo`, `create
 (16, 'reportes.exportar', 'Exportar reportes a PDF/Excel', 'reportes', '2026-02-25 16:12:53'),
 (17, 'profesionales.gestionar', 'ABM de profesionales solicitantes', 'profesionales', '2026-02-25 16:12:53'),
 (35, 'stock.ajuste_individual', 'Ajuste individual de materiales (correcciones)', 'stock', '2026-02-27 00:33:31'),
-(37, 'config.ver', 'Ver y gestionar configuración del sistema', 'configuracion', '2026-02-28 05:14:25');
+(37, 'config.ver', 'Ver y gestionar configuración del sistema', 'configuracion', '2026-02-28 05:14:25'),
+(38, 'profesionales.ver', 'Ver listado y ficha de profesionales solicitantes', 'profesionales', '2026-12-15 03:11:26');
 
 -- --------------------------------------------------------
 
@@ -624,6 +625,18 @@ INSERT INTO `profesion` (`id_profesion`, `descripcion`) VALUES
 (6, 'Bioquímico/a'),
 (7, 'Técnico/a'),
 (8, 'Administrativo/a');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `profesional_area`
+--
+
+DROP TABLE IF EXISTS `profesional_area`;
+CREATE TABLE `profesional_area` (
+  `dni_profesional_solicitante` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `id_area` int NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -766,7 +779,6 @@ INSERT INTO `rol_permisos` (`id_rol_permiso`, `rol`, `id_permiso`, `created_at`)
 (46, 'farmaceutico_jefe', 6, '2026-02-25 16:12:53'),
 (47, 'farmaceutico_jefe', 2, '2026-02-25 16:12:53'),
 (48, 'farmaceutico_jefe', 1, '2026-02-25 16:12:53'),
-(63, 'farmaceutico', 17, '2026-02-25 16:12:53'),
 (64, 'farmaceutico', 15, '2026-02-25 16:12:53'),
 (65, 'farmaceutico', 14, '2026-02-25 16:12:53'),
 (66, 'farmaceutico', 16, '2026-02-25 16:12:53'),
@@ -805,7 +817,12 @@ INSERT INTO `rol_permisos` (`id_rol_permiso`, `rol`, `id_permiso`, `created_at`)
 (117, 'auxiliar_farmacia', 6, '2026-02-27 00:33:31'),
 (123, 'admin', 37, '2026-02-28 05:14:25'),
 (124, 'farmaceutico_jefe', 37, '2026-02-28 05:14:25'),
-(125, 'farmaceutico', 37, '2026-02-28 05:14:25');
+(125, 'farmaceutico', 37, '2026-02-28 05:14:25'),
+(126, 'admin', 38, '2026-12-15 03:11:26'),
+(127, 'farmaceutico_jefe', 38, '2026-12-15 03:11:26'),
+(128, 'farmaceutico', 38, '2026-12-15 03:11:26'),
+(129, 'auxiliar_farmacia', 38, '2026-12-15 03:11:26'),
+(130, 'responsable_stock', 38, '2026-12-15 03:11:26');
 
 -- --------------------------------------------------------
 
@@ -920,7 +937,7 @@ CREATE TABLE `usuarios` (
 INSERT INTO `usuarios` (`id_usuario`, `username`, `password`, `nombre`, `email`, `rol`, `activo`, `fecha_creacion`, `ultimo_acceso`) VALUES
 (1, 'admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrador del Sistema', 'admin@gesifar.com', 'admin', 1, '2026-02-24 22:03:50', '2026-03-06 14:43:54'),
 (2, 'farmaceutico', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Farmacéutico Jefe', 'farmacia@gesifar.com', 'farmaceutico_jefe', 1, '2026-02-24 22:03:50', NULL),
-(3, 'javier', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Javier Medina', 'javn.medina@yahoo.com.ar', 'admin', 1, '2026-02-24 22:03:50', '2026-12-08 01:27:06'),
+(3, 'javier', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Javier Medina', 'javn.medina@yahoo.com.ar', 'admin', 1, '2026-02-24 22:03:50', '2026-12-10 02:29:31'),
 (4, 'laura', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Laura Schell', 'lauraschell@gmail.com', 'admin', 1, '2026-02-24 22:03:50', '2026-03-01 06:16:07'),
 (5, 'jdoe', '$2y$10$6uC9w0gBzrA7aSCdoFW9Yu/KByPC3WmSJ8gnIZUEf3xCd90p2mZNK', 'Jhon Doe', 'jdoe@gesifar.com', 'responsable_stock', 1, '2026-02-28 05:29:55', '2026-03-02 17:41:06');
 
@@ -1189,6 +1206,13 @@ ALTER TABLE `profesion`
   ADD PRIMARY KEY (`id_profesion`);
 
 --
+-- Indexes for table `profesional_area`
+--
+ALTER TABLE `profesional_area`
+  ADD PRIMARY KEY (`dni_profesional_solicitante`,`id_area`),
+  ADD KEY `id_area` (`id_area`);
+
+--
 -- Indexes for table `profesional_solicitante`
 --
 ALTER TABLE `profesional_solicitante`
@@ -1368,7 +1392,7 @@ ALTER TABLE `orden_compra`
 -- AUTO_INCREMENT for table `permisos`
 --
 ALTER TABLE `permisos`
-  MODIFY `id_permiso` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=38;
+  MODIFY `id_permiso` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=39;
 
 --
 -- AUTO_INCREMENT for table `presentaciones`
@@ -1404,7 +1428,7 @@ ALTER TABLE `provincia`
 -- AUTO_INCREMENT for table `rol_permisos`
 --
 ALTER TABLE `rol_permisos`
-  MODIFY `id_rol_permiso` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=126;
+  MODIFY `id_rol_permiso` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=133;
 
 --
 -- AUTO_INCREMENT for table `solicitud`
@@ -1583,6 +1607,13 @@ ALTER TABLE `personal`
 ALTER TABLE `presentacion_material`
   ADD CONSTRAINT `presentacion_material_ibfk_1` FOREIGN KEY (`id_material`) REFERENCES `material` (`id_material`),
   ADD CONSTRAINT `presentacion_material_ibfk_2` FOREIGN KEY (`id_presentacion`) REFERENCES `presentaciones` (`id_presentacion`);
+
+--
+-- Constraints for table `profesional_area`
+--
+ALTER TABLE `profesional_area`
+  ADD CONSTRAINT `profesional_area_ibfk_1` FOREIGN KEY (`dni_profesional_solicitante`) REFERENCES `profesional_solicitante` (`dni_profesional_solicitante`) ON DELETE CASCADE,
+  ADD CONSTRAINT `profesional_area_ibfk_2` FOREIGN KEY (`id_area`) REFERENCES `area` (`id_area`);
 
 --
 -- Constraints for table `profesional_solicitante`

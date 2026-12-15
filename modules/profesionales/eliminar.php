@@ -6,6 +6,9 @@ if(!isset($_SESSION['usuario_id'])) {
     exit();
 }
 
+require_once '../../includes/permisos.php';
+verificarPermiso('profesionales.gestionar');
+
 require_once '../../config/database.php';
 
 $database = new Database();

@@ -314,11 +314,9 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                                             <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-sm btn-success" title="Ajuste Individual">🔧</a>
                                         <?php endif; ?>
                                         
-                                        <!--
                                         <?php if(tienePermiso('stock.editar')): ?>
                                             <a href="alta/editar.php?id=<?php echo $material['id_material']; ?>" class="btn btn-sm btn-warning" title="Editar">✏️</a>
                                         <?php endif; ?>
-                                        -->
                                         
                                         <?php if(tienePermiso('stock.eliminar')): ?>
                                             <a href="alta/eliminar.php?id=<?php echo $material['id_material']; ?>" class="btn btn-sm btn-danger" title="Eliminar" onclick="return confirm('¿Eliminar?')">🗑️</a>

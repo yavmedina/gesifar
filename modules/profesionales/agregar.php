@@ -6,6 +6,9 @@ if (!isset($_SESSION['usuario_id'])) {
     exit();
 }
 
+require_once '../../includes/permisos.php';
+verificarPermiso('profesionales.gestionar');
+
 require_once '../../config/database.php';
 
 $database = new Database();
@@ -13,6 +16,10 @@ $db = $database->getConnection();
 
 $mensaje = '';
 $error = '';
+
+// Áreas activas: se usan para armar las casillas y para validar lo que llega por POST
+$areas = $db->query("SELECT id_area, descripcion FROM area WHERE activo = 1 ORDER BY descripcion")->fetchAll(PDO::FETCH_ASSOC);
+$ids_areas_validas = array_column($areas, 'id_area');
 
 // Procesar formulario
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -23,15 +30,41 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $matricula = trim($_POST['matricula']);
     $id_profesion = (int)$_POST['id_profesion'];
 
+    // Áreas elegidas: se pasan a entero y se descartan las que no son áreas activas
+    $areas_sel = array_unique(array_map('intval', $_POST['areas'] ?? []));
+    $areas_sel = array_values(array_intersect($areas_sel, $ids_areas_validas));
+
     // Validar campos obligatorios
     if (empty($dni) || empty($nombre) || empty($apellido) || empty($matricula) || $id_profesion == 0) {
         $error = "Por favor complete todos los campos obligatorios";
     } elseif (!preg_match('/^[0-9]{8}$/', $dni)) {
         $error = "El DNI debe contener 8 dígitos (sin puntos)";
+    } elseif (ltrim($dni, '0') === '') {
+        $error = "El DNI no puede ser 00000000";
     } elseif (!preg_match('/^[0-9]{5,6}$/', $matricula)) {
         $error = "La matrícula debe contener solo números, de 5 ó 6 dígitos";
+    } elseif (ltrim($matricula, '0') === '') {
+        $error = "La matrícula no puede ser todo ceros";
+    } elseif (count($areas_sel) == 0) {
+        $error = "Seleccione al menos un área en la que el profesional pueda solicitar";
     } else {
+        // ¿Ya existe ese DNI? Se avisa antes de intentar grabar, distinguiendo si está dado de baja
+        $stmt_existe = $db->prepare("SELECT activo FROM profesional_solicitante WHERE dni_profesional_solicitante = :dni");
+        $stmt_existe->execute([':dni' => $dni]);
+        $existente = $stmt_existe->fetch(PDO::FETCH_ASSOC);
+
+        if ($existente) {
+            $error = $existente['activo']
+                ? "Ya existe un solicitante registrado con el DNI $dni"
+                : "El DNI $dni ya está registrado, pero dado de baja. Para habilitarlo de nuevo, búsquelo con el filtro Estado: Inactivos y use Editar";
+        }
+    }
+
+    if (empty($error)) {
         try {
+            // Profesional y áreas se guardan juntos: o se graba todo, o nada
+            $db->beginTransaction();
+
             // Insertar profesional
             $query = "INSERT INTO profesional_solicitante (
                 dni_profesional_solicitante, nombre, apellido, matricula, id_profesion
@@ -45,12 +78,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $stmt->bindParam(':apellido', $apellido);
             $stmt->bindParam(':matricula', $matricula);
             $stmt->bindParam(':id_profesion', $id_profesion);
+            $stmt->execute();
 
-            if ($stmt->execute()) {
-                header("Location: index.php?msg=Profesional agregado correctamente");
-                exit();
+            // Insertar sus áreas (una fila por área)
+            $stmt_area = $db->prepare("INSERT INTO profesional_area (dni_profesional_solicitante, id_area) VALUES (:dni, :id_area)");
+            foreach ($areas_sel as $id_area) {
+                $stmt_area->execute([':dni' => $dni, ':id_area' => $id_area]);
             }
+
+            $db->commit();
+            header("Location: index.php?msg=Profesional agregado correctamente");
+            exit();
         } catch (PDOException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
             if ($e->getCode() == 23000) {
                 $error = "Ya existe un profesional con ese DNI";
             } else {
@@ -98,7 +140,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                     <div class="form-group">
                         <label>DNI <span class="required">*</span></label>
                         <input type="text" name="dni" required placeholder="Ej: 12345678" inputmode="numeric"
-                            pattern="[0-9]{8}" maxlength="8" title="Exactamente 8 números"
+                            pattern="(?!0{8})[0-9]{8}" maxlength="8" title="El DNI debe contener 8 dígitos (sin puntos) y no puede ser 00000000"
                             oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                         <small>Solo números, sin puntos ni guiones</small>
                     </div>
@@ -106,7 +148,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                     <div class="form-group">
                         <label>Matrícula Profesional <span class="required">*</span></label>
                         <input type="text" name="matricula" required placeholder="Ej: 123456" inputmode="numeric"
-                            pattern="[0-9]{5,6}" maxlength="6" title="Solo números, 5 ó 6 dígitos"
+                            pattern="(?!0+$)[0-9]{5,6}" maxlength="6" title="Solo números, 5 ó 6 dígitos. No puede ser todo ceros"
                             oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                         <small>Solo números, 5 ó 6 dígitos. Se usa para ingresar al portal de solicitudes</small>
                     </div>
@@ -136,6 +178,23 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                     </select>
                 </div>
 
+                <div class="form-group">
+                    <label>Áreas en las que puede solicitar <span class="required">*</span></label>
+                    <?php if (count($areas) > 0): ?>
+                        <div class="areas-grid" data-requerido="1">
+                            <?php foreach ($areas as $area): ?>
+                                <label>
+                                    <input type="checkbox" name="areas[]" value="<?php echo $area['id_area']; ?>">
+                                    <?php echo htmlspecialchars($area['descripcion']); ?>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <small>Marque una o más. Las áreas se administran en Configuración → Áreas Hospitalarias</small>
+                    <?php else: ?>
+                        <div class="warning-box">No hay áreas activas. Cargue al menos una en Configuración → Áreas Hospitalarias.</div>
+                    <?php endif; ?>
+                </div>
+
                 <div class="form-actions">
                     <a href="index.php" class="btn btn-secondary">Cancelar</a>
                     <button type="submit" class="btn btn-primary">Guardar Profesional</button>
@@ -145,6 +204,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
     </div>
 
     <?php include '../../includes/footer.php'; ?>
+    <script src="/gesifar/assets/js/modules/profesionales/areas.js"></script>
 </body>
 
 </html>

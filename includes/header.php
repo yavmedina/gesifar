@@ -21,8 +21,10 @@ require_once __DIR__ . '/permisos.php';
                     <a href="/gesifar/modules/solicitudes/">Solicitudes</a>
                 <?php endif; ?>
                         
-                <?php if(tienePermiso('profesionales.gestionar')): ?>
-                    <a href="/gesifar/modules/profesionales/">Profesionales</a>
+                <?php // "Solicitantes" = Profesionales Solicitantes (tabla profesional_solicitante, carpeta modules/profesionales).
+                      // Se muestra así para no confundirlos con los usuarios internos del sistema. ?>
+                <?php if(tienePermiso('profesionales.ver')): ?>
+                    <a href="/gesifar/modules/profesionales/">Solicitantes</a>
                 <?php endif; ?>
                             
                 <?php if(tienePermiso('reposiciones.ver')): ?>

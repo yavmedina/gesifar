@@ -103,5 +103,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             </div>
         </div>
     </div>
+    <script src="/gesifar/assets/js/validacion.js"></script>
 </body>
 </html>

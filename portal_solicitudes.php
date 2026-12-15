@@ -36,8 +36,22 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
         $profesional = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if($profesional) {
-            $_SESSION['solicitud_profesional'] = $profesional;
-            $paso = 2;
+            // Áreas activas en las que puede solicitar
+            $stmt_areas = $db->prepare("SELECT a.id_area, a.descripcion
+                FROM profesional_area pa
+                JOIN area a ON pa.id_area = a.id_area
+                WHERE pa.dni_profesional_solicitante = :dni AND a.activo = 1
+                ORDER BY a.descripcion");
+            $stmt_areas->execute([':dni' => $profesional['dni']]);
+            $profesional['areas'] = $stmt_areas->fetchAll(PDO::FETCH_ASSOC);
+            
+            if(count($profesional['areas']) == 0) {
+                $error = "No tiene áreas habilitadas para solicitar. Comuníquese con Farmacia";
+                $profesional = null;
+            } else {
+                $_SESSION['solicitud_profesional'] = $profesional;
+                $paso = 2;
+            }
         } else {
             $error = "DNI o Matrícula incorrectos, o profesional inactivo";
         }
@@ -48,6 +62,15 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
 if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['accion'] == 'enviar') {
     $profesional = $_SESSION['solicitud_profesional'];
     $observaciones = trim($_POST['observaciones']);
+    
+    // Área elegida: tiene que ser una de las del profesional (no se confía en lo que llega del formulario)
+    $id_area = (int)($_POST['id_area'] ?? 0);
+    $servicio = null;
+    foreach($profesional['areas'] ?? [] as $a) {
+        if((int)$a['id_area'] === $id_area) {
+            $servicio = $a['descripcion'];
+        }
+    }
     
     // Recolectar items (hasta 5)
     $items = [];
@@ -64,7 +87,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
         }
     }
     
-    if(count($items) == 0) {
+    if($servicio === null) {
+        $error = "Seleccione el área para la que hace la solicitud";
+        $paso = 2;
+    } elseif(count($items) == 0) {
         $error = "Debe solicitar al menos 1 item";
         $paso = 2;
     } else {
@@ -97,7 +123,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
             $stmt->bindParam(':dni', $profesional['dni']);
             $stmt->bindValue(':id_prof', null, PDO::PARAM_NULL); // profesional_solicitante no tiene id numérico: la relación es por dni_profesional
             $stmt->bindParam(':nombre', $nombre_completo);
-            $stmt->bindValue(':servicio', $profesional['servicio'] ?? null); // pendiente: el profesional todavía no tiene área asignada
+            $stmt->bindValue(':servicio', $servicio); // se guarda el nombre del área: queda como estaba al momento de pedir
             $stmt->bindParam(':obs', $observaciones);
             $stmt->execute();
             
@@ -181,16 +207,16 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
                 <div class="form-group">
                     <label>DNI <span class="required">*</span></label>
                     <input type="text" name="dni" required placeholder="Ej: 12345678" autofocus
-                           inputmode="numeric" pattern="[0-9]{8}" maxlength="8"
-                           title="El DNI debe contener 8 dígitos (sin puntos)"
+                           inputmode="numeric" pattern="(?!0{8})[0-9]{8}" maxlength="8"
+                           title="El DNI debe contener 8 dígitos (sin puntos) y no puede ser 00000000"
                            oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
                 
                 <div class="form-group">
                     <label>Matrícula Profesional <span class="required">*</span></label>
                     <input type="text" name="matricula" required placeholder="Ej: 123456"
-                           inputmode="numeric" pattern="[0-9]{5,6}" maxlength="6"
-                           title="Solo números, 5 ó 6 dígitos"
+                           inputmode="numeric" pattern="(?!0+$)[0-9]{5,6}" maxlength="6"
+                           title="Solo números, 5 ó 6 dígitos. No puede ser todo ceros"
                            oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
                 
@@ -209,7 +235,7 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
             
             <div class="info-profesional">
                 <strong>👨‍⚕️ <?php echo htmlspecialchars($profesional['apellido'] . ', ' . $profesional['nombre']); ?></strong><br>
-                <small><?php echo htmlspecialchars($profesional['profesion_nombre']); ?><?php if(!empty($profesional['servicio'])): ?> | <?php echo htmlspecialchars($profesional['servicio']); ?><?php endif; ?></small>
+                <small><?php echo htmlspecialchars($profesional['profesion_nombre']); ?><?php if(count($profesional['areas'] ?? []) == 1): ?> | <?php echo htmlspecialchars($profesional['areas'][0]['descripcion']); ?><?php endif; ?></small>
             </div>
             
             <?php if($error): ?>
@@ -218,6 +244,22 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
             
             <form method="POST">
                 <input type="hidden" name="accion" value="enviar">
+                
+                <?php $areas_prof = $profesional['areas'] ?? []; ?>
+                <?php if(count($areas_prof) == 1): ?>
+                    <!-- Una sola área: va fija, no hace falta elegir -->
+                    <input type="hidden" name="id_area" value="<?php echo $areas_prof[0]['id_area']; ?>">
+                <?php else: ?>
+                    <div class="form-group">
+                        <label>Área / Servicio <span class="required">*</span></label>
+                        <select name="id_area" required>
+                            <option value="">Seleccione el área para la que pide...</option>
+                            <?php foreach($areas_prof as $a): ?>
+                                <option value="<?php echo $a['id_area']; ?>"><?php echo htmlspecialchars($a['descripcion']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
                 
                 <h3>Materiales Solicitados (máximo 5)</h3>
                 <p class="text-muted mb-20">Puede escribir el nombre o seleccionar de la lista</p>
@@ -268,6 +310,7 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
             </div>
         <?php endif; ?>
     </div>
+    <script src="assets/js/validacion.js"></script>
 </body>
 </html>
 

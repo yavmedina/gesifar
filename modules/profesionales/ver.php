@@ -6,6 +6,9 @@ if(!isset($_SESSION['usuario_id'])) {
     exit();
 }
 
+require_once '../../includes/permisos.php';
+verificarPermiso('profesionales.ver');
+
 require_once '../../config/database.php';
 
 $database = new Database();
@@ -32,6 +35,15 @@ if(!$profesional) {
     header("Location: index.php?error=Profesional no encontrado");
     exit();
 }
+
+// Áreas en las que puede solicitar
+$stmt_areas = $db->prepare("SELECT a.descripcion, a.activo
+    FROM profesional_area pa
+    JOIN area a ON pa.id_area = a.id_area
+    WHERE pa.dni_profesional_solicitante = :dni
+    ORDER BY a.descripcion");
+$stmt_areas->execute([':dni' => $dni]);
+$areas_prof = $stmt_areas->fetchAll(PDO::FETCH_ASSOC);
 
 // Obtener últimas solicitudes (si las hay)
 $query_sol = "SELECT 
@@ -122,6 +134,19 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                         <?php endif; ?>
                     </span>
                 </div>
+                
+                <div class="detail-row">
+                    <span class="detail-label">Áreas:</span>
+                    <span class="detail-value">
+                        <?php if(count($areas_prof) > 0): ?>
+                            <?php foreach($areas_prof as $i => $ap): ?>
+                                <?php echo htmlspecialchars($ap['descripcion']); ?><?php if(!$ap['activo']): ?> <span class="text-muted">(inactiva)</span><?php endif; ?><?php echo $i < count($areas_prof) - 1 ? ', ' : ''; ?>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <span class="text-danger">Sin área asignada</span>
+                        <?php endif; ?>
+                    </span>
+                </div>
             </div>
         </div>
         
@@ -196,11 +221,15 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
             <?php endif; ?>
         </div>
         
-        <!-- Acciones -->
-        <div class="actions-bar">
-            <a href="editar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-warning">✏️ Editar Profesional</a>
-            <a href="eliminar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-danger" onclick="return confirm('¿Está seguro?')">🗑️ Eliminar</a>
-        </div>
+        <!-- Acciones (solo con permiso de gestión) -->
+        <?php if(tienePermiso('profesionales.gestionar')): ?>
+            <div class="actions-bar">
+                <a href="editar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-warning">✏️ Editar Profesional</a>
+                <?php if($profesional['activo']): ?>
+                    <a href="eliminar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-danger" onclick="return confirm('¿Está seguro?')">🗑️ Eliminar</a>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
     </div>
     
     <?php include '../../includes/footer.php'; ?>

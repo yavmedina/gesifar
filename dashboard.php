@@ -88,9 +88,10 @@ $materiales_por_vencer = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
                 <p>Gestionar solicitudes de material</p>
             </a>
             
+            <!-- "Solicitantes" = Profesionales Solicitantes (modules/profesionales). Ver comentario en includes/header.php -->
             <a href="modules/profesionales/" class="module-card">
                 <div class="module-icon">👨‍⚕️</div>
-                <h3>Profesionales</h3>
+                <h3>Solicitantes</h3>
                 <p>Administrar profesionales solicitantes</p>
             </a>
             

@@ -191,7 +191,9 @@ foreach($alertas as $alerta) {
                                     <div class="actions">
                                         <a href="ver.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-info" title="Ver">👁️</a>
                                         <a href="movimientos/ajuste_individual.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-success" title="Movimiento">📝</a>
-                                        <a href="alta/editar.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-warning" title="Editar">✏️</a>
+                                        <?php if(tienePermiso('stock.editar')): ?>
+                                            <a href="alta/editar.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-warning" title="Editar">✏️</a>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                             </tr>

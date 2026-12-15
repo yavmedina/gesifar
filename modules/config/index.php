@@ -55,6 +55,14 @@ verificarPermiso('admin');
                 <a href="areas/index.php" class="btn btn-primary">Administrar</a>
             </div>
             
+            <!-- Profesiones (de los Solicitantes) -->
+            <div class="config-card">
+                <div class="config-icon">🩺</div>
+                <h3>Profesiones</h3>
+                <p>Gestionar profesiones de los solicitantes (médicos, enfermeros, especialistas)</p>
+                <a href="profesiones/index.php" class="btn btn-primary">Administrar</a>
+            </div>
+            
             <!-- Proveedores -->
             <div class="config-card">
                 <div class="config-icon">🏢</div>

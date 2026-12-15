@@ -154,11 +154,9 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                         <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-success">🔧 Ajuste</a>
                     <?php endif; ?>
 
-                    <!--
                     <?php if(tienePermiso('stock.editar')): ?>
                         <a href="alta/editar.php?id=<?php echo $id; ?>" class="btn btn-warning">✏️ Editar</a>
                     <?php endif; ?>
-                    -->
                         <a href="index.php" class="btn btn-secondary">← Volver</a>
                 </div>
             </div>

@@ -15,6 +15,7 @@ $database = new Database();
 $db = $database->getConnection();
 
 $mensaje = isset($_GET['msg']) ? $_GET['msg'] : '';
+$error = isset($_GET['error']) ? $_GET['error'] : '';
 
 // Filtros
 $estado = isset($_GET['estado']) ? (int)$_GET['estado'] : 0;
@@ -97,6 +98,10 @@ $estados = $db->query("SELECT * FROM estado_solicitud ORDER BY id_estado")->fetc
         
         <?php if($mensaje): ?>
             <div class="alert alert-success"><?php echo htmlspecialchars($mensaje); ?></div>
+        <?php endif; ?>
+        
+        <?php if($error): ?>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
         
         <!-- Estadísticas -->

@@ -28,7 +28,7 @@ $query = "SELECT
     u.nombre as aprobador_nombre
 FROM solicitud s
 JOIN estado_solicitud e ON s.id_estado = e.id_estado
-LEFT JOIN usuario u ON s.usuario_aprobador = u.id_usuario
+LEFT JOIN usuarios u ON s.usuario_aprobador = u.id_usuario
 WHERE s.id_solicitud = :id";
 
 $stmt = $db->prepare($query);
@@ -37,7 +37,7 @@ $stmt->execute();
 $solicitud = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if(!$solicitud) {
-    header("Location: index.php?error=Solicitud no encontrada");
+    header("Location: index.php?error=" . urlencode("Solicitud no encontrada"));
     exit();
 }
 
@@ -83,6 +83,13 @@ $items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
                 </div>
             </div>
         </div>
+        
+        <?php if(!empty($_GET['msg'])): ?>
+            <div class="alert alert-success"><?php echo htmlspecialchars($_GET['msg']); ?></div>
+        <?php endif; ?>
+        <?php if(!empty($_GET['error'])): ?>
+            <div class="alert alert-error"><?php echo htmlspecialchars($_GET['error']); ?></div>
+        <?php endif; ?>
         
         <!-- Estado -->
         <div class="mb-20">

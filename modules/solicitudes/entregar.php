@@ -49,7 +49,7 @@ $stmt_items->execute();
 $items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
 
 if(count($items) == 0) {
-    header("Location: ver.php?id=$id&error=No hay items aprobados para entregar");
+    header("Location: ver.php?id=$id&error=" . urlencode("No hay items aprobados para entregar"));
     exit();
 }
 
@@ -97,71 +97,95 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $stmt_egr->bindParam(':area', $id_area);
             $stmt_egr->bindParam(':obs', $obs_egreso);
             $stmt_egr->bindParam(':total', $total_items);
-            $stmt_egr->bindParam(':usuario', $_SESSION['usuario_id']);
+            $usuario_egreso = $_SESSION['username'] ?? (string)$_SESSION['usuario_id'];
+            $stmt_egr->bindParam(':usuario', $usuario_egreso);
             $stmt_egr->execute();
             
             $id_egreso = $db->lastInsertId();
             
-            // Procesar cada item
+            // Procesar cada item (mismo esquema que el módulo Egresos de stock:
+            // el stock se descuenta registrando el movimiento; el trigger de movimiento_stock actualiza material.stock_actual)
+            $usuario = $_SESSION['username'] ?? (string)$_SESSION['usuario_id'];
+            
             foreach($items as $item) {
-                $cantidad = $item['cantidad_solicitada'];
+                $cantidad = (int)$item['cantidad_solicitada'];
                 
-                // Obtener lotes FIFO
-                $query_lotes = "SELECT * FROM lotes_material 
-                               WHERE id_material = :material AND cantidad_actual > 0 
-                               ORDER BY fecha_vencimiento ASC";
-                $stmt_lotes = $db->prepare($query_lotes);
-                $stmt_lotes->bindParam(':material', $item['id_material']);
-                $stmt_lotes->execute();
-                $lotes = $stmt_lotes->fetchAll(PDO::FETCH_ASSOC);
+                // Stock actual, bloqueando la fila hasta terminar la transacción
+                $stmt_stock = $db->prepare("SELECT stock_actual FROM material WHERE id_material = :id FOR UPDATE");
+                $stmt_stock->execute([':id' => $item['id_material']]);
+                $stock = (int)$stmt_stock->fetchColumn();
                 
-                $cantidad_restante = $cantidad;
-                
-                foreach($lotes as $lote) {
-                    if($cantidad_restante <= 0) break;
-                    
-                    $cantidad_lote = min($cantidad_restante, $lote['cantidad_actual']);
-                    
-                    // Insertar detalle
-                    $query_det = "INSERT INTO detalle_egreso_stock (
-                        id_egreso, id_material, id_lote, cantidad
-                    ) VALUES (
-                        :egreso, :material, :lote, :cant
-                    )";
-                    $stmt_det = $db->prepare($query_det);
-                    $stmt_det->bindParam(':egreso', $id_egreso);
-                    $stmt_det->bindParam(':material', $item['id_material']);
-                    $stmt_det->bindParam(':lote', $lote['id_lote']);
-                    $stmt_det->bindParam(':cant', $cantidad_lote);
-                    $stmt_det->execute();
-                    
-                    // Actualizar lote
-                    $query_upd_lote = "UPDATE lotes_material SET cantidad_actual = cantidad_actual - :cant WHERE id_lote = :lote";
-                    $stmt_upd_lote = $db->prepare($query_upd_lote);
-                    $stmt_upd_lote->bindParam(':cant', $cantidad_lote);
-                    $stmt_upd_lote->bindParam(':lote', $lote['id_lote']);
-                    $stmt_upd_lote->execute();
-                    
-                    $cantidad_restante -= $cantidad_lote;
+                if($stock < $cantidad) {
+                    throw new RuntimeException("Stock insuficiente de " . $item['material_nombre'] . ": hay $stock y se necesitan $cantidad");
                 }
                 
-                // Actualizar stock material
-                $query_upd_mat = "UPDATE material SET stock_actual = stock_actual - :cant WHERE id_material = :material";
-                $stmt_upd_mat = $db->prepare($query_upd_mat);
-                $stmt_upd_mat->bindParam(':cant', $cantidad);
-                $stmt_upd_mat->bindParam(':material', $item['id_material']);
-                $stmt_upd_mat->execute();
+                // Detalle del egreso (la solicitud no indica presentación: queda NULL)
+                $stmt_det = $db->prepare("INSERT INTO detalle_egreso_stock (id_egreso, id_material, id_presentacion_material, cantidad_unidades)
+                                          VALUES (:egreso, :material, NULL, :cant)");
+                $stmt_det->execute([':egreso' => $id_egreso, ':material' => $item['id_material'], ':cant' => $cantidad]);
                 
-                // Actualizar item de solicitud
-                $query_upd_item = "UPDATE detalle_solicitud SET cantidad_entregada = :cant WHERE id_detalle = :id";
-                $stmt_upd_item = $db->prepare($query_upd_item);
-                $stmt_upd_item->bindParam(':cant', $cantidad);
-                $stmt_upd_item->bindParam(':id', $item['id_detalle']);
-                $stmt_upd_item->execute();
+                // Lotes FIFO: primero lo que vence antes
+                $stmt_lotes = $db->prepare("SELECT id_lote, lote, cantidad_actual FROM lotes_material
+                                            WHERE id_material = :material AND cantidad_actual > 0
+                                            ORDER BY fecha_vencimiento ASC, id_lote ASC");
+                $stmt_lotes->execute([':material' => $item['id_material']]);
+                $lotes = $stmt_lotes->fetchAll(PDO::FETCH_ASSOC);
+                
+                // Cada porción sale de un lote: un movimiento por lote, con su stock anterior y posterior
+                $porciones = [];
+                $restante = $cantidad;
+                foreach($lotes as $lote) {
+                    if($restante <= 0) break;
+                    $cant_lote = min($restante, (int)$lote['cantidad_actual']);
+                    $porciones[] = ['id_lote' => $lote['id_lote'], 'lote' => $lote['lote'], 'cant' => $cant_lote];
+                    $restante -= $cant_lote;
+                }
+                if($restante > 0) {
+                    // El stock alcanza pero los lotes no lo cubren: sale sin lote asignado
+                    $porciones[] = ['id_lote' => null, 'lote' => null, 'cant' => $restante];
+                }
+                
+                $stmt_upd_lote = $db->prepare("UPDATE lotes_material SET cantidad_actual = cantidad_actual - :cant WHERE id_lote = :lote");
+                $stmt_mov = $db->prepare("INSERT INTO movimiento_stock (
+                        id_material, tipo_movimiento, cantidad, stock_anterior, stock_posterior,
+                        fecha, hora, lote, id_lote, motivo, id_personal, id_solicitud
+                    ) VALUES (
+                        :material, 'egreso', :cant, :ant, :post,
+                        CURDATE(), CURTIME(), :lote, :id_lote, :motivo, :usuario, :solicitud
+                    )");
+                
+                foreach($porciones as $por) {
+                    if($por['id_lote'] !== null) {
+                        $stmt_upd_lote->execute([':cant' => $por['cant'], ':lote' => $por['id_lote']]);
+                    }
+                    $stmt_mov->execute([
+                        ':material' => $item['id_material'],
+                        ':cant' => $por['cant'],
+                        ':ant' => $stock,
+                        ':post' => $stock - $por['cant'],
+                        ':lote' => $por['lote'],
+                        ':id_lote' => $por['id_lote'],
+                        ':motivo' => "Entrega " . $solicitud['codigo_solicitud'] . " ($codigo)",
+                        ':usuario' => $usuario,
+                        ':solicitud' => $id
+                    ]);
+                    $stock -= $por['cant'];
+                }
+                
+                // Stock del área destino
+                $stmt_area = $db->prepare("INSERT INTO stock_area (id_material, id_area, cantidad) VALUES (:material, :area, :cant)
+                                           ON DUPLICATE KEY UPDATE cantidad = cantidad + :cant2");
+                $stmt_area->execute([':material' => $item['id_material'], ':area' => $id_area, ':cant' => $cantidad, ':cant2' => $cantidad]);
+                
+                // Item de la solicitud
+                $stmt_upd_item = $db->prepare("UPDATE detalle_solicitud SET cantidad_entregada = :cant WHERE id_detalle = :id");
+                $stmt_upd_item->execute([':cant' => $cantidad, ':id' => $item['id_detalle']]);
             }
             
             // Actualizar solicitud
-            $items_totales = (int)$db->query("SELECT COUNT(*) FROM detalle_solicitud WHERE id_solicitud = $id")->fetchColumn();
+            $stmt_tot = $db->prepare("SELECT COUNT(*) FROM detalle_solicitud WHERE id_solicitud = :id");
+            $stmt_tot->execute([':id' => $id]);
+            $items_totales = (int)$stmt_tot->fetchColumn();
             $items_entregados = count($items);
             
             $nuevo_estado = ($items_totales == $items_entregados) ? 5 : 6; // 5=Entregada Total, 6=Entregada Parcial
@@ -179,11 +203,17 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             
             $db->commit();
             
-            header("Location: ver.php?id=$id&msg=Entrega realizada correctamente - Egreso: $codigo");
+            header("Location: ver.php?id=$id&msg=" . urlencode("Entrega realizada correctamente - Egreso: $codigo"));
             exit();
         } catch(PDOException $e) {
-            $db->rollBack();
-            $error = "Error al procesar entrega: " . $e->getMessage();
+            // Va primero: PDOException hereda de RuntimeException
+            if($db->inTransaction()) $db->rollBack();
+            error_log("GESIFAR solicitudes/entregar: " . $e->getMessage());
+            $error = "No se pudo registrar la entrega. Intente nuevamente y, si el problema sigue, avise al administrador";
+        } catch(RuntimeException $e) {
+            // Error esperable (por ejemplo, stock insuficiente): se muestra tal cual
+            if($db->inTransaction()) $db->rollBack();
+            $error = $e->getMessage();
         }
     }
 }
@@ -216,7 +246,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         </div>
         
         <?php if($error): ?>
-            <div class="alert alert-error"><?php echo $error; ?></div>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
         
         <!-- Items a entregar -->

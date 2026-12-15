@@ -62,8 +62,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         // Procesar cada item
         foreach($items as $item) {
-            $aprobado = isset($_POST["aprobado_{$item['id_detalle']}"]) ? 1 : 0;
-            $motivo_rechazo = trim($_POST["motivo_{$item['id_detalle']}"]);
+            // Un item que no se identificó con un material del sistema no se puede aprobar: no habría qué entregar
+            $aprobado = (isset($_POST["aprobado_{$item['id_detalle']}"]) && !empty($item['id_material'])) ? 1 : 0;
+            $motivo_rechazo = trim($_POST["motivo_{$item['id_detalle']}"] ?? '');
+            if(!$aprobado && empty($item['id_material']) && $motivo_rechazo === '') {
+                $motivo_rechazo = 'Material no identificado en el sistema';
+            }
             
             if($aprobado) {
                 $items_aprobados++;
@@ -108,11 +112,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         $db->commit();
         
-        header("Location: ver.php?id=$id&msg=Solicitud procesada correctamente");
+        header("Location: ver.php?id=$id&msg=" . urlencode("Solicitud procesada correctamente"));
         exit();
     } catch(PDOException $e) {
-        $db->rollBack();
-        $error = "Error al procesar: " . $e->getMessage();
+        if($db->inTransaction()) $db->rollBack();
+        error_log("GESIFAR solicitudes/revisar: " . $e->getMessage());
+        $error = "No se pudo procesar la solicitud. Intente nuevamente y, si el problema sigue, avise al administrador";
     }
 }
 ?>
@@ -144,7 +149,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         </div>
         
         <?php if($error): ?>
-            <div class="alert alert-error"><?php echo $error; ?></div>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
         
         <div class="info-box mb-20">
@@ -171,7 +176,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                     
                     <div class="checkbox-aprobar">
                         <input type="checkbox" name="aprobado_<?php echo $item['id_detalle']; ?>" id="aprobado_<?php echo $item['id_detalle']; ?>" 
-                               <?php echo ($item['material_nombre'] && $item['stock_actual'] >= $item['cantidad_solicitada']) ? 'checked' : ''; ?>>
+                               <?php echo ($item['material_nombre'] && $item['stock_actual'] >= $item['cantidad_solicitada']) ? 'checked' : ''; ?>
+                               <?php echo !$item['material_nombre'] ? 'disabled' : ''; ?>>
                         <label for="aprobado_<?php echo $item['id_detalle']; ?>">
                             ✓ Aprobar este item
                         </label>

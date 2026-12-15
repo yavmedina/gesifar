@@ -8,6 +8,7 @@
 -- PHP Version: 8.3.30
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
 SET time_zone = "+00:00";
 
@@ -935,10 +936,10 @@ CREATE TABLE `usuarios` (
 --
 
 INSERT INTO `usuarios` (`id_usuario`, `username`, `password`, `nombre`, `email`, `rol`, `activo`, `fecha_creacion`, `ultimo_acceso`) VALUES
-(1, 'admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrador del Sistema', 'admin@gesifar.com', 'admin', 1, '2026-02-24 22:03:50', '2026-03-06 14:43:54'),
-(2, 'farmaceutico', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Farmacéutico Jefe', 'farmacia@gesifar.com', 'farmaceutico_jefe', 1, '2026-02-24 22:03:50', NULL),
-(3, 'javier', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Javier Medina', 'javn.medina@yahoo.com.ar', 'admin', 1, '2026-02-24 22:03:50', '2026-12-10 02:29:31'),
-(4, 'laura', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Laura Schell', 'lauraschell@gmail.com', 'admin', 1, '2026-02-24 22:03:50', '2026-03-01 06:16:07'),
+(1, 'admin', '$2y$10$Uhwj/MWFJ6C7CuEvbCxSj.OYKTo4D93Ey61pWLgeqhAlA6fy9LcnO', 'Administrador del Sistema', 'admin@gesifar.com', 'admin', 1, '2026-02-24 22:03:50', '2026-03-06 14:43:54'),
+(2, 'farmaceutico', '$2y$10$Uhwj/MWFJ6C7CuEvbCxSj.OYKTo4D93Ey61pWLgeqhAlA6fy9LcnO', 'Farmacéutico Jefe', 'farmacia@gesifar.com', 'farmaceutico_jefe', 1, '2026-02-24 22:03:50', NULL),
+(3, 'javier', '$2y$10$Uhwj/MWFJ6C7CuEvbCxSj.OYKTo4D93Ey61pWLgeqhAlA6fy9LcnO', 'Javier Medina', 'javn.medina@yahoo.com.ar', 'admin', 1, '2026-02-24 22:03:50', '2026-12-10 02:29:31'),
+(4, 'laura', '$2y$10$Uhwj/MWFJ6C7CuEvbCxSj.OYKTo4D93Ey61pWLgeqhAlA6fy9LcnO', 'Laura Schell', 'lauraschell@gmail.com', 'admin', 1, '2026-02-24 22:03:50', '2026-03-01 06:16:07'),
 (5, 'jdoe', '$2y$10$6uC9w0gBzrA7aSCdoFW9Yu/KByPC3WmSJ8gnIZUEf3xCd90p2mZNK', 'Jhon Doe', 'jdoe@gesifar.com', 'responsable_stock', 1, '2026-02-28 05:29:55', '2026-03-02 17:41:06');
 
 -- --------------------------------------------------------
@@ -1646,6 +1647,7 @@ ALTER TABLE `stock_area`
 ALTER TABLE `turno`
   ADD CONSTRAINT `turno_ibfk_1` FOREIGN KEY (`id_franja_horaria`) REFERENCES `franja_horaria` (`id_franja_horaria`);
 COMMIT;
+SET FOREIGN_KEY_CHECKS = 1;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;

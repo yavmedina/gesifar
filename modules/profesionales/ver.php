@@ -32,7 +32,7 @@ $stmt->execute();
 $profesional = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if(!$profesional) {
-    header("Location: index.php?error=Profesional no encontrado");
+    header("Location: index.php?error=" . urlencode("Profesional no encontrado"));
     exit();
 }
 
@@ -103,6 +103,10 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                 </div>
             </div>
         </div>
+        
+        <?php if(!empty($_GET['msg'])): ?>
+            <div class="alert alert-success"><?php echo htmlspecialchars($_GET['msg']); ?></div>
+        <?php endif; ?>
         
         <!-- Datos del profesional -->
         <div class="detail-card detail-card-centered">
@@ -226,7 +230,16 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
             <div class="actions-bar">
                 <a href="editar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-warning">✏️ Editar Profesional</a>
                 <?php if($profesional['activo']): ?>
-                    <a href="eliminar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-danger" onclick="return confirm('¿Está seguro?')">🗑️ Eliminar</a>
+                    <a href="desactivar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-secondary">⏸️ Desactivar</a>
+                <?php else: ?>
+                    <form method="POST" action="activar.php" class="d-inline">
+                        <input type="hidden" name="dni" value="<?php echo htmlspecialchars($profesional['dni_profesional_solicitante']); ?>">
+                        <input type="hidden" name="volver" value="ver">
+                        <button type="submit" class="btn btn-success">▶️ Activar</button>
+                    </form>
+                    <?php if($stats['total_solicitudes'] == 0): ?>
+                        <a href="eliminar.php?dni=<?php echo urlencode($profesional['dni_profesional_solicitante']); ?>" class="btn btn-danger">🗑️ Eliminar definitivamente</a>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         <?php endif; ?>

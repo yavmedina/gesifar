@@ -14,6 +14,10 @@ require_once '../../config/database.php';
 $database = new Database();
 $db = $database->getConnection();
 
+// Mensajes que llegan al volver de agregar, editar o dar de baja
+$mensaje = isset($_GET['msg']) ? $_GET['msg'] : '';
+$error = isset($_GET['error']) ? $_GET['error'] : '';
+
 // Filtros
 $busqueda = isset($_GET['busqueda']) ? trim($_GET['busqueda']) : '';
 $profesion = isset($_GET['profesion']) ? (int)$_GET['profesion'] : 0;
@@ -78,7 +82,8 @@ $query = "SELECT
     (SELECT GROUP_CONCAT(a.descripcion ORDER BY a.descripcion SEPARATOR ', ')
        FROM profesional_area pa
        JOIN area a ON pa.id_area = a.id_area
-      WHERE pa.dni_profesional_solicitante = ps.dni_profesional_solicitante) AS areas_nombres
+      WHERE pa.dni_profesional_solicitante = ps.dni_profesional_solicitante) AS areas_nombres,
+    (SELECT COUNT(*) FROM solicitud s WHERE s.dni_profesional = ps.dni_profesional_solicitante) AS total_solicitudes
 FROM profesional_solicitante ps
 JOIN profesion p ON ps.id_profesion = p.id_profesion
 WHERE $where_clause
@@ -141,6 +146,14 @@ $total_activos = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC)['total'];
                 <?php endif; ?>
             </div>
         </div>
+        
+        <?php if($mensaje): ?>
+            <div class="alert alert-success"><?php echo htmlspecialchars($mensaje); ?></div>
+        <?php endif; ?>
+        
+        <?php if($error): ?>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
+        <?php endif; ?>
         
         <!-- Estadísticas -->
         <div class="stats-grid">
@@ -259,8 +272,18 @@ $total_activos = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC)['total'];
                                         <?php if(tienePermiso('profesionales.gestionar')): ?>
                                         <a href="editar.php?dni=<?php echo urlencode($prof['dni_profesional_solicitante']); ?>" class="btn btn-sm btn-warning" title="Editar">✏️</a>
                                         <?php endif; ?>
-                                        <?php if($prof['activo'] && tienePermiso('profesionales.gestionar')): ?>
-                                            <a href="eliminar.php?dni=<?php echo urlencode($prof['dni_profesional_solicitante']); ?>" class="btn btn-sm btn-danger" title="Eliminar" onclick="return confirm('¿Seguro que desea eliminar este profesional?')">🗑️</a>
+                                        <?php if(tienePermiso('profesionales.gestionar')): ?>
+                                            <?php if($prof['activo']): ?>
+                                                <a href="desactivar.php?dni=<?php echo urlencode($prof['dni_profesional_solicitante']); ?>" class="btn btn-sm btn-secondary" title="Desactivar">⏸️</a>
+                                            <?php else: ?>
+                                                <form method="POST" action="activar.php" class="d-inline">
+                                                    <input type="hidden" name="dni" value="<?php echo htmlspecialchars($prof['dni_profesional_solicitante']); ?>">
+                                                    <button type="submit" class="btn btn-sm btn-success" title="Activar">▶️</button>
+                                                </form>
+                                                <?php if($prof['total_solicitudes'] == 0): ?>
+                                                    <a href="eliminar.php?dni=<?php echo urlencode($prof['dni_profesional_solicitante']); ?>" class="btn btn-sm btn-danger" title="Eliminar definitivamente">🗑️</a>
+                                                <?php endif; ?>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
                                 </td>

@@ -17,6 +17,14 @@ $db = $database->getConnection();
 $mensaje = '';
 $error = '';
 
+// Valores del formulario: si hay un error se vuelven a mostrar y no hay que tipear todo de nuevo
+$dni = $nombre = $apellido = $matricula = '';
+$id_profesion = 0;
+$areas_sel = [];
+
+// Nombres y apellidos: letras (con acentos y ñ), espacios, apóstrofo, punto y guion
+$patron_nombre = "/^\p{L}[\p{L} .'-]*$/u";
+
 // Áreas activas: se usan para armar las casillas y para validar lo que llega por POST
 $areas = $db->query("SELECT id_area, descripcion FROM area WHERE activo = 1 ORDER BY descripcion")->fetchAll(PDO::FETCH_ASSOC);
 $ids_areas_validas = array_column($areas, 'id_area');
@@ -25,8 +33,8 @@ $ids_areas_validas = array_column($areas, 'id_area');
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Obtener datos del formulario
     $dni = trim($_POST['dni']);
-    $nombre = trim($_POST['nombre']);
-    $apellido = trim($_POST['apellido']);
+    $nombre = preg_replace('/\s+/', ' ', trim($_POST['nombre']));
+    $apellido = preg_replace('/\s+/', ' ', trim($_POST['apellido']));
     $matricula = trim($_POST['matricula']);
     $id_profesion = (int)$_POST['id_profesion'];
 
@@ -37,6 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Validar campos obligatorios
     if (empty($dni) || empty($nombre) || empty($apellido) || empty($matricula) || $id_profesion == 0) {
         $error = "Por favor complete todos los campos obligatorios";
+    } elseif (mb_strlen($nombre) > 50 || mb_strlen($apellido) > 50) {
+        $error = "El nombre y el apellido no pueden superar los 50 caracteres";
+    } elseif (!preg_match($patron_nombre, $nombre) || !preg_match($patron_nombre, $apellido)) {
+        $error = "El nombre y el apellido solo pueden contener letras, espacios, apóstrofo, punto o guion";
     } elseif (!preg_match('/^[0-9]{8}$/', $dni)) {
         $error = "El DNI debe contener 8 dígitos (sin puntos)";
     } elseif (ltrim($dni, '0') === '') {
@@ -87,17 +99,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
 
             $db->commit();
-            header("Location: index.php?msg=Profesional agregado correctamente");
+            header("Location: index.php?msg=" . urlencode("Profesional agregado correctamente"));
             exit();
         } catch (PDOException $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            if ($e->getCode() == 23000) {
-                $error = "Ya existe un profesional con ese DNI";
-            } else {
-                $error = "Error al guardar: " . $e->getMessage();
-            }
+            // El detalle técnico va al log del servidor, no a la pantalla
+            error_log("GESIFAR profesionales/agregar: " . $e->getMessage());
+            $error = "No se pudo guardar el profesional. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }
@@ -130,7 +140,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
 
         <?php if ($error): ?>
             <div class="alert alert-error">
-                <?php echo $error; ?>
+                <?php echo htmlspecialchars($error); ?>
             </div>
         <?php endif; ?>
 
@@ -140,6 +150,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                     <div class="form-group">
                         <label>DNI <span class="required">*</span></label>
                         <input type="text" name="dni" required placeholder="Ej: 12345678" inputmode="numeric"
+                            value="<?php echo htmlspecialchars($dni); ?>"
                             pattern="(?!0{8})[0-9]{8}" maxlength="8" title="El DNI debe contener 8 dígitos (sin puntos) y no puede ser 00000000"
                             oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                         <small>Solo números, sin puntos ni guiones</small>
@@ -148,6 +159,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                     <div class="form-group">
                         <label>Matrícula Profesional <span class="required">*</span></label>
                         <input type="text" name="matricula" required placeholder="Ej: 123456" inputmode="numeric"
+                            value="<?php echo htmlspecialchars($matricula); ?>"
                             pattern="(?!0+$)[0-9]{5,6}" maxlength="6" title="Solo números, 5 ó 6 dígitos. No puede ser todo ceros"
                             oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                         <small>Solo números, 5 ó 6 dígitos. Se usa para ingresar al portal de solicitudes</small>
@@ -157,12 +169,16 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                 <div class="form-grid">
                     <div class="form-group">
                         <label>Nombre <span class="required">*</span></label>
-                        <input type="text" name="nombre" required placeholder="Ej: Juan">
+                        <input type="text" name="nombre" required placeholder="Ej: Juan" maxlength="50"
+                            pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .\-]+" title="Solo letras, espacios, apóstrofo, punto o guion"
+                            value="<?php echo htmlspecialchars($nombre); ?>">
                     </div>
 
                     <div class="form-group">
                         <label>Apellido <span class="required">*</span></label>
-                        <input type="text" name="apellido" required placeholder="Ej: Pérez">
+                        <input type="text" name="apellido" required placeholder="Ej: Pérez" maxlength="50"
+                            pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .\-]+" title="Solo letras, espacios, apóstrofo, punto o guion"
+                            value="<?php echo htmlspecialchars($apellido); ?>">
                     </div>
                 </div>
 
@@ -171,7 +187,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                     <select name="id_profesion" required>
                         <option value="">Seleccione una profesión...</option>
                         <?php foreach ($profesiones as $prof): ?>
-                            <option value="<?php echo $prof['id_profesion']; ?>">
+                            <option value="<?php echo $prof['id_profesion']; ?>" <?php echo $id_profesion == $prof['id_profesion'] ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($prof['descripcion']); ?>
                             </option>
                         <?php endforeach; ?>
@@ -184,7 +200,8 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                         <div class="areas-grid" data-requerido="1">
                             <?php foreach ($areas as $area): ?>
                                 <label>
-                                    <input type="checkbox" name="areas[]" value="<?php echo $area['id_area']; ?>">
+                                    <input type="checkbox" name="areas[]" value="<?php echo $area['id_area']; ?>"
+                                        <?php echo in_array((int)$area['id_area'], $areas_sel, true) ? 'checked' : ''; ?>>
                                     <?php echo htmlspecialchars($area['descripcion']); ?>
                                 </label>
                             <?php endforeach; ?>

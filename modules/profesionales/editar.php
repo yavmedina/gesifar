@@ -33,7 +33,7 @@ $stmt->execute();
 $profesional = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if(!$profesional) {
-    header("Location: index.php?error=Profesional no encontrado");
+    header("Location: index.php?error=" . urlencode("Profesional no encontrado"));
     exit();
 }
 
@@ -54,8 +54,10 @@ $ids_areas_validas = array_map('intval', array_column($areas, 'id_area'));
 
 // Procesar formulario
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $nombre = trim($_POST['nombre']);
-    $apellido = trim($_POST['apellido']);
+    $nombre = preg_replace('/\s+/', ' ', trim($_POST['nombre']));
+    $apellido = preg_replace('/\s+/', ' ', trim($_POST['apellido']));
+    // Nombres y apellidos: letras (con acentos y ñ), espacios, apóstrofo, punto y guion
+    $patron_nombre = "/^\p{L}[\p{L} .'-]*$/u";
     $matricula = trim($_POST['matricula']);
     $id_profesion = (int)$_POST['id_profesion'];
     $activo = (isset($_POST['activo']) && $_POST['activo'] === '1') ? 1 : 0;
@@ -66,6 +68,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     
     if(empty($nombre) || empty($apellido) || empty($matricula) || $id_profesion == 0) {
         $error = "Por favor complete todos los campos obligatorios";
+    } elseif(mb_strlen($nombre) > 50 || mb_strlen($apellido) > 50) {
+        $error = "El nombre y el apellido no pueden superar los 50 caracteres";
+    } elseif(!preg_match($patron_nombre, $nombre) || !preg_match($patron_nombre, $apellido)) {
+        $error = "El nombre y el apellido solo pueden contener letras, espacios, apóstrofo, punto o guion";
     } elseif(!preg_match('/^[0-9]{5,6}$/', $matricula)) {
         $error = "La matrícula debe contener solo números, de 5 ó 6 dígitos";
     } elseif(ltrim($matricula, '0') === '') {
@@ -103,14 +109,26 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
             
             $db->commit();
-            header("Location: index.php?msg=Profesional actualizado correctamente");
+            header("Location: index.php?msg=" . urlencode("Profesional actualizado correctamente"));
             exit();
         } catch(PDOException $e) {
             if($db->inTransaction()) {
                 $db->rollBack();
             }
-            $error = "Error al actualizar: " . $e->getMessage();
+            // El detalle técnico va al log del servidor, no a la pantalla
+            error_log("GESIFAR profesionales/editar: " . $e->getMessage());
+            $error = "No se pudieron guardar los cambios. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
+    }
+    
+    // Si hubo error, el formulario muestra lo que el usuario escribió y no lo que estaba guardado
+    if($error) {
+        $profesional['nombre'] = $nombre;
+        $profesional['apellido'] = $apellido;
+        $profesional['matricula'] = $matricula;
+        $profesional['id_profesion'] = $id_profesion;
+        $profesional['activo'] = $activo;
+        $areas_asignadas = $areas_sel;
     }
 }
 
@@ -140,7 +158,7 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
         
         <?php if($error): ?>
             <div class="alert alert-error">
-                <?php echo $error; ?>
+                <?php echo htmlspecialchars($error); ?>
             </div>
         <?php endif; ?>
         
@@ -155,12 +173,16 @@ $profesiones = $db->query($query_prof)->fetchAll(PDO::FETCH_ASSOC);
                 <div class="form-grid">
                     <div class="form-group">
                         <label>Nombre <span class="required">*</span></label>
-                        <input type="text" name="nombre" required value="<?php echo htmlspecialchars($profesional['nombre']); ?>">
+                        <input type="text" name="nombre" required maxlength="50"
+                               pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .\-]+" title="Solo letras, espacios, apóstrofo, punto o guion"
+                               value="<?php echo htmlspecialchars($profesional['nombre']); ?>">
                     </div>
                     
                     <div class="form-group">
                         <label>Apellido <span class="required">*</span></label>
-                        <input type="text" name="apellido" required value="<?php echo htmlspecialchars($profesional['apellido']); ?>">
+                        <input type="text" name="apellido" required maxlength="50"
+                               pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .\-]+" title="Solo letras, espacios, apóstrofo, punto o guion"
+                               value="<?php echo htmlspecialchars($profesional['apellido']); ?>">
                     </div>
                 </div>
                 

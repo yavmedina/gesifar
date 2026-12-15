@@ -14,6 +14,10 @@ require_once '../../config/database.php';
 $database = new Database();
 $db = $database->getConnection();
 
+// Borrado DEFINITIVO. Pensado para corregir errores de carga.
+// Solo se permite si el profesional está inactivo y no tiene solicitudes:
+// un profesional con historial se desactiva, nunca se borra.
+
 $dni = isset($_GET['dni']) ? trim($_GET['dni']) : '';
 
 if(empty($dni)) {
@@ -21,45 +25,45 @@ if(empty($dni)) {
     exit();
 }
 
-// Obtener datos del profesional
 $query = "SELECT ps.*, p.descripcion AS profesion_nombre
           FROM profesional_solicitante ps
           JOIN profesion p ON ps.id_profesion = p.id_profesion
           WHERE ps.dni_profesional_solicitante = :dni";
 $stmt = $db->prepare($query);
-$stmt->bindParam(':dni', $dni);
-$stmt->execute();
+$stmt->execute([':dni' => $dni]);
 $profesional = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if(!$profesional) {
-    header("Location: index.php?error=Profesional no encontrado");
+    header("Location: index.php?error=" . urlencode("Profesional no encontrado"));
     exit();
 }
 
-// Verificar si tiene solicitudes
-$query_sol = "SELECT COUNT(*) as total FROM solicitud WHERE dni_profesional = :dni";
-$stmt_sol = $db->prepare($query_sol);
-$stmt_sol->bindParam(':dni', $dni);
-$stmt_sol->execute();
-$tiene_solicitudes = $stmt_sol->fetch(PDO::FETCH_ASSOC)['total'] > 0;
+// Las dos condiciones se comprueban en el servidor: ocultar el botón no alcanza
+if($profesional['activo']) {
+    header("Location: index.php?error=" . urlencode("Para eliminar un profesional primero hay que desactivarlo"));
+    exit();
+}
 
-// Procesar eliminación
+$stmt = $db->prepare("SELECT COUNT(*) FROM solicitud WHERE dni_profesional = :dni");
+$stmt->execute([':dni' => $dni]);
+if($stmt->fetchColumn() > 0) {
+    header("Location: index.php?error=" . urlencode("No se puede eliminar: el profesional tiene solicitudes registradas. Queda inactivo para conservar el historial"));
+    exit();
+}
+
+$error = '';
+
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $confirmar = isset($_POST['confirmar']) ? $_POST['confirmar'] : '';
-    
-    if($confirmar == 'SI') {
+    if(($_POST['confirmar'] ?? '') == 'SI') {
         try {
-            // Eliminación lógica
-            $query = "UPDATE profesional_solicitante SET activo = 0 WHERE dni_profesional_solicitante = :dni";
-            $stmt = $db->prepare($query);
-            $stmt->bindParam(':dni', $dni);
-            
-            if($stmt->execute()) {
-                header("Location: index.php?msg=Profesional eliminado correctamente");
-                exit();
-            }
+            // Sus áreas (profesional_area) se borran solas por ON DELETE CASCADE
+            $stmt = $db->prepare("DELETE FROM profesional_solicitante WHERE dni_profesional_solicitante = :dni AND activo = 0");
+            $stmt->execute([':dni' => $dni]);
+            header("Location: index.php?msg=" . urlencode("Profesional eliminado definitivamente"));
+            exit();
         } catch(PDOException $e) {
-            $error = "Error al eliminar: " . $e->getMessage();
+            error_log("GESIFAR profesionales/eliminar: " . $e->getMessage());
+            $error = "No se pudo eliminar al profesional. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     } else {
         header("Location: index.php");
@@ -80,42 +84,39 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 </head>
 <body>
     <?php include '../../includes/header.php'; ?>
-    
+
     <div class="container">
         <div class="confirm-container">
             <div class="icon-warning">⚠️</div>
-            <h1>¿Eliminar este profesional?</h1>
-            
+            <h1>¿Eliminar definitivamente este profesional?</h1>
+
+            <?php if($error): ?>
+                <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
+            <?php endif; ?>
+
             <div class="profesional-info">
                 <h3>👨‍⚕️ <?php echo htmlspecialchars($profesional['apellido'] . ', ' . $profesional['nombre']); ?></h3>
                 <p><strong>DNI:</strong> <span><?php echo htmlspecialchars($profesional['dni_profesional_solicitante']); ?></span></p>
                 <p><strong>Profesión:</strong> <span><?php echo htmlspecialchars($profesional['profesion_nombre']); ?></span></p>
                 <p><strong>Matrícula:</strong> <span><?php echo htmlspecialchars($profesional['matricula']) ?: 'N/A'; ?></span></p>
             </div>
-            
-            <?php if($tiene_solicitudes): ?>
-                <div class="warning-box">
-                    <strong>⚠️ Advertencia:</strong> Este profesional tiene solicitudes registradas. La eliminación será <strong>lógica</strong> (se marcará como inactivo pero se mantendrá en el historial por trazabilidad).
-                </div>
-            <?php endif; ?>
-            
+
             <div class="danger-box">
-                <strong>🗑️ Importante:</strong> Esta acción marcará al profesional como inactivo. No aparecerá en los listados pero se conservará en el historial. No se puede deshacer.
+                <strong>🗑️ Esta acción no se puede deshacer.</strong> Se borran el profesional y sus áreas asignadas.
+                Usela solo para corregir un error de carga. Si el profesional dejó de trabajar, alcanza con dejarlo inactivo.
             </div>
-            
+
             <form method="POST" action="">
                 <div class="actions">
-                    <a href="index.php" class="btn btn-secondary btn-lg">
-                        ← Cancelar
-                    </a>
+                    <a href="index.php" class="btn btn-secondary btn-lg">← Cancelar</a>
                     <button type="submit" name="confirmar" value="SI" class="btn btn-danger btn-lg">
-                        🗑️ Sí, Eliminar Profesional
+                        🗑️ Sí, Eliminar Definitivamente
                     </button>
                 </div>
             </form>
         </div>
     </div>
-    
+
     <?php include '../../includes/footer.php'; ?>
 </body>
 </html>

@@ -79,7 +79,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             <!-- INICIO link para pedido de materialse -->
             <div class="text-center mb-20">
-                <a href="portal_solicitudes.php" class="btn btn-info">📋 Realizar Solicitud de Materiales</a>
+                <a href="pedidos/" class="btn btn-info">📋 Realizar Solicitud de Materiales</a>
             </div>
             <!-- FIN link -->
 

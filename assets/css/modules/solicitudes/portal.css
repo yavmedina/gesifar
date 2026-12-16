@@ -47,3 +47,16 @@
     color: #3b82f6;
     margin: 20px 0;
 }
+
+/* Mis solicitudes (solo lectura) */
+.mis-solicitudes {
+    margin: 10px 0 20px 0;
+}
+
+.detalle-solicitud {
+    margin-bottom: 20px;
+}
+
+.detalle-solicitud p {
+    margin: 4px 0;
+}

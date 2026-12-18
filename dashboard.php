@@ -18,15 +18,22 @@ $query = "SELECT COUNT(*) as total FROM solicitud WHERE id_estado = 1";
 $stmt = $db->query($query);
 $solicitudes_pendientes = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 
-// Contar materiales
-$query = "SELECT COUNT(*) as total FROM material";
+// Materiales bajo punto de pedido: activos, con stock, y stock <= punto de pedido ("¿qué tengo que pedir?").
+// Los de stock 0 no entran: tienen su propia tarjeta (Sin Stock) en el módulo Stock.
+$query = "SELECT COUNT(*) as total FROM material
+          WHERE activo = 1 AND stock_actual > 0 AND stock_actual <= punto_pedido";
 $stmt = $db->query($query);
-$total_materiales = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+$bajo_punto_pedido = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 
-// Contar materiales próximos a vencer (30 días)
-$query = "SELECT COUNT(*) as total FROM material 
-          WHERE fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
-          AND fecha_vencimiento >= CURDATE()";
+// Contar materiales próximos a vencer (30 días). Los vencimientos están en lotes_material:
+// material.fecha_vencimiento es una columna vieja que no se llena (por eso antes siempre daba 0)
+$query = "SELECT COUNT(DISTINCT l.id_material) as total
+          FROM lotes_material l
+          JOIN material m ON m.id_material = l.id_material
+          WHERE m.activo = 1
+            AND l.cantidad_actual > 0
+            AND l.fecha_vencimiento >= CURDATE()
+            AND l.fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)";
 $stmt = $db->query($query);
 $materiales_por_vencer = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 ?>
@@ -46,33 +53,29 @@ $materiales_por_vencer = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
     <div class="container">
         <div class="page-header">
             <h1>Dashboard</h1>
-            <p>Bienvenido, <?php echo $_SESSION['nombre']; ?></p>
+            <p>Bienvenido, <?php echo htmlspecialchars($_SESSION['nombre'] ?? ''); ?></p>
         </div>
         
+        <?php
+        // Cada tarjeta es un link solo si el usuario puede entrar a esa pantalla
+        $tarjetas = [
+            ['📋', $solicitudes_pendientes, 'Solicitudes Pendientes', 'modules/solicitudes/?estado=1', 'solicitudes.ver'],
+            ['🛒', $bajo_punto_pedido, 'Bajo Punto de Pedido', 'modules/stock/alertas.php', 'stock.ver'],
+            ['⏰', $materiales_por_vencer, 'Próximos a Vencer (30d)', 'modules/stock/prox_vencer.php', 'stock.ver'],
+        ];
+        ?>
         <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-icon">📋</div>
-                <div class="stat-content">
-                    <h3><?php echo $solicitudes_pendientes; ?></h3>
-                    <p>Solicitudes Pendientes</p>
-                </div>
-            </div>
-            
-            <div class="stat-card">
-                <div class="stat-icon">💊</div>
-                <div class="stat-content">
-                    <h3><?php echo $total_materiales; ?></h3>
-                    <p>Materiales en Stock</p>
-                </div>
-            </div>
-            
-            <div class="stat-card">
-                <div class="stat-icon">⚠️</div>
-                <div class="stat-content">
-                    <h3><?php echo $materiales_por_vencer; ?></h3>
-                    <p>Próximos a Vencer</p>
-                </div>
-            </div>
+            <?php foreach($tarjetas as [$icono, $numero, $texto, $link, $permiso]): ?>
+                <?php if(tienePermiso($permiso)): ?><a class="link-plain" href="<?php echo $link; ?>"><?php endif; ?>
+                    <div class="stat-card">
+                        <div class="stat-icon"><?php echo $icono; ?></div>
+                        <div class="stat-content">
+                            <h3><?php echo (int)$numero; ?></h3>
+                            <p><?php echo $texto; ?></p>
+                        </div>
+                    </div>
+                <?php if(tienePermiso($permiso)): ?></a><?php endif; ?>
+            <?php endforeach; ?>
         </div>
         
         <div class="modules-grid">

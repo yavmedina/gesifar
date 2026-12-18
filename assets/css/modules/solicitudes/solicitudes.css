@@ -57,3 +57,19 @@
     font-weight: bold;
     color: #10b981;
 }
+
+/* Cantidad a entregar + stock disponible al lado (Revisar y Entregar) */
+.cantidad-stock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.cantidad-stock input[type="number"] {
+    width: 90px;
+    flex: 0 0 90px;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}

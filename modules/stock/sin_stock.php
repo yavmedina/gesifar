@@ -19,7 +19,14 @@ $query = "SELECT
         WHEN m.tipo = 'medicamento' THEN '💊'
         WHEN m.tipo = 'insumo' THEN '🔧'
         ELSE '📦'
-    END as icono
+    END as icono,
+    -- Último lote recibido (los lotes están en lotes_material; material.lote es una columna vieja que no se usa)
+    (SELECT l.lote FROM lotes_material l
+      WHERE l.id_material = m.id_material
+      ORDER BY l.fecha_ingreso DESC, l.id_lote DESC LIMIT 1) AS ultimo_lote,
+    (SELECT l.fecha_vencimiento FROM lotes_material l
+      WHERE l.id_material = m.id_material
+      ORDER BY l.fecha_ingreso DESC, l.id_lote DESC LIMIT 1) AS ultimo_vencimiento
 FROM material m
 WHERE m.activo = 1 AND m.stock_actual = 0
 ORDER BY m.tipo, m.nombre";
@@ -48,7 +55,7 @@ $total = count($materiales);
             <div class="flex-between">
                 <div>
                     <h1>🚫 Materiales Sin Stock</h1>
-                    <p>Listado de materiales con stock_actual = 0</p>
+                    <p>Materiales agotados que necesitan reposición</p>
                 </div>
                 <div>
                     <a href="index.php" class="btn btn-secondary">← Volver al Stock</a>
@@ -75,7 +82,7 @@ $total = count($materiales);
                         <th>Material</th>
                         <th>Tipo</th>
                         <th>Clasificación ABC</th>
-                        <th>Lote</th>
+                        <th>Último Lote</th>
                         <th>Vencimiento</th>
                         <th>Acciones</th>
                     </tr>
@@ -84,11 +91,11 @@ $total = count($materiales);
                     <?php if(count($materiales) > 0): ?>
                         <?php foreach($materiales as $material): ?>
                             <tr class="row-danger">
-                                <td><strong><?php echo htmlspecialchars($material['codigo']); ?></strong></td>
+                                <td><strong><?php echo htmlspecialchars($material['codigo'] ?? ''); ?></strong></td>
                                 <td>
-                                    <strong><?php echo htmlspecialchars($material['nombre']); ?></strong>
+                                    <strong><?php echo htmlspecialchars($material['nombre'] ?? ''); ?></strong>
                                     <?php if(!empty($material['nombre_comercial'])): ?>
-                                        <br><small class="text-muted"><?php echo htmlspecialchars($material['nombre_comercial']); ?></small>
+                                        <br><small class="text-muted"><?php echo htmlspecialchars($material['nombre_comercial'] ?? ''); ?></small>
                                     <?php endif; ?>
                                 </td>
                                 <td><?php echo $material['icono']; ?> <?php echo ucfirst($material['tipo']); ?></td>
@@ -97,10 +104,10 @@ $total = count($materiales);
                                         <?php echo $material['clasificacion_abc']; ?>
                                     </span>
                                 </td>
-                                <td><?php echo htmlspecialchars($material['lote']) ?: '-'; ?></td>
+                                <td><?php echo htmlspecialchars($material['ultimo_lote'] ?? '') ?: '-'; ?></td>
                                 <td>
-                                    <?php if($material['fecha_vencimiento']): ?>
-                                        <?php echo date('d/m/Y', strtotime($material['fecha_vencimiento'])); ?>
+                                    <?php if($material['ultimo_vencimiento']): ?>
+                                        <?php echo date('d/m/Y', strtotime($material['ultimo_vencimiento'])); ?>
                                     <?php else: ?>
                                         -
                                     <?php endif; ?>

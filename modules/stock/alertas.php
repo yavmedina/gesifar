@@ -22,9 +22,9 @@ $query = "SELECT
         CURDATE()
     ) as dias_vencimiento,
     CASE 
-        WHEN m.stock_actual <= 0 THEN 'SIN_STOCK'
         WHEN (SELECT MIN(fecha_vencimiento) FROM lotes_material 
               WHERE id_material = m.id_material AND cantidad_actual > 0) < CURDATE() THEN 'VENCIDO'
+        WHEN m.stock_actual <= 0 THEN 'SIN_STOCK'
         WHEN DATEDIFF(
             (SELECT MIN(fecha_vencimiento) FROM lotes_material 
              WHERE id_material = m.id_material AND cantidad_actual > 0),
@@ -40,11 +40,12 @@ WHERE m.activo = 1
 HAVING tipo_alerta != 'OK'
 ORDER BY
     CASE tipo_alerta
-        WHEN 'SIN_STOCK' THEN 1
-        WHEN 'VENCIDO' THEN 2
-        WHEN 'PROXIMO_VENCER' THEN 3
-        WHEN 'PUNTO_PEDIDO' THEN 4
-        WHEN 'STOCK_BAJO' THEN 5
+        -- Mismo orden que las tarjetas (definido por farmacia)
+        WHEN 'VENCIDO' THEN 1      -- material vencido en el estante: riesgo de dispensarlo
+        WHEN 'PROXIMO_VENCER' THEN 2
+        WHEN 'PUNTO_PEDIDO' THEN 3
+        WHEN 'STOCK_BAJO' THEN 4
+        WHEN 'SIN_STOCK' THEN 5
         WHEN 'SOBRESTOCK' THEN 6
         ELSE 7
     END,
@@ -73,6 +74,22 @@ foreach($alertas as $alerta) {
         case 'SOBRESTOCK': $stats['sobrestock']++; break;
     }
 }
+
+// Filtro por tipo de alerta (las tarjetas son links). Los totales de las tarjetas no se filtran.
+// El orden de este array es el orden de las tarjetas (y coincide con el del listado)
+$tipos_alerta = [
+    'VENCIDO'        => ['clase' => 'stat-vencido',        'texto' => '💀 Vencidos',          'stat' => 'vencido'],
+    'PROXIMO_VENCER' => ['clase' => 'stat-proximo-vencer', 'texto' => '⏰ Próximos a Vencer', 'stat' => 'proximo_vencer'],
+    'PUNTO_PEDIDO'   => ['clase' => 'stat-punto-pedido',   'texto' => '🛒 Punto de Pedido',   'stat' => 'punto_pedido'],
+    'STOCK_BAJO'     => ['clase' => 'stat-stock-bajo',     'texto' => '📉 Stock Bajo',        'stat' => 'stock_bajo'],
+    'SIN_STOCK'      => ['clase' => 'stat-sin-stock',      'texto' => '🚨 Sin Stock',         'stat' => 'sin_stock'],
+    'SOBRESTOCK'     => ['clase' => 'stat-sobrestock',     'texto' => '📈 Sobrestock',        'stat' => 'sobrestock'],
+];
+$filtro = (isset($_GET['tipo']) && isset($tipos_alerta[$_GET['tipo']])) ? $_GET['tipo'] : '';
+
+$alertas_mostradas = $filtro
+    ? array_values(array_filter($alertas, function($a) use ($filtro) { return $a['tipo_alerta'] === $filtro; }))
+    : $alertas;
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -102,45 +119,28 @@ foreach($alertas as $alerta) {
             </div>
         </div>
         
-        <!-- Estadísticas de alertas -->
-        <div class="alert-stats">
-            <div class="alert-stat-card stat-sin-stock">
-                <h3><?php echo $stats['sin_stock']; ?></h3>
-                <p>🚨 Sin Stock</p>
-            </div>
-            
-            <div class="alert-stat-card stat-stock-bajo">
-                <h3><?php echo $stats['stock_bajo']; ?></h3>
-                <p>📉 Stock Bajo</p>
-            </div>
-            
-            <div class="alert-stat-card stat-sobrestock">
-                <h3><?php echo $stats['sobrestock']; ?></h3>
-                <p>📈 Sobrestock</p>
-            </div>
-            <!--
-            </div>
-            <div class="alert-stats">
-            -->
-            <div class="alert-stat-card stat-vencido">
-                <h3><?php echo $stats['vencido']; ?></h3>
-                <p>💀 Vencidos</p>
-            </div>
-            
-            <div class="alert-stat-card stat-punto-pedido">
-                <h3><?php echo $stats['punto_pedido']; ?></h3>
-                <p>🛒 Punto de Pedido</p>
-            </div>
-            
-            <div class="alert-stat-card stat-proximo-vencer">
-                <h3><?php echo $stats['proximo_vencer']; ?></h3>
-                <p>⏰ Próximos a Vencer</p>
-            </div>
-            
+        <!-- Estadísticas de alertas: cada tarjeta filtra el listado por ese tipo -->
+        <div class="alert-stats <?php echo $filtro ? 'filtrando' : ''; ?>">
+            <?php foreach($tipos_alerta as $codigo => $ta): ?>
+                <a href="?tipo=<?php echo $codigo; ?>"
+                   class="alert-stat-card <?php echo $ta['clase']; ?> <?php echo $filtro === $codigo ? 'activa' : ''; ?>"
+                   title="Mostrar solo: <?php echo htmlspecialchars($ta['texto']); ?>">
+                    <h3><?php echo $stats[$ta['stat']]; ?></h3>
+                    <p><?php echo $ta['texto']; ?></p>
+                </a>
+            <?php endforeach; ?>
         </div>
         
+        <?php if($filtro): ?>
+            <div class="filtro-activo">
+                Mostrando solo: <strong><?php echo $tipos_alerta[$filtro]['texto']; ?></strong>
+                (<?php echo count($alertas_mostradas); ?>)
+                · <a href="alertas.php">Ver todas las alertas</a>
+            </div>
+        <?php endif; ?>
+        
         <!-- Tabla de alertas -->
-        <?php if(count($alertas) > 0): ?>
+        <?php if(count($alertas_mostradas) > 0): ?>
             <div class="table-container">
                 <table>
                     <thead>
@@ -155,11 +155,11 @@ foreach($alertas as $alerta) {
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach($alertas as $mat): ?>
+                        <?php foreach($alertas_mostradas as $mat): ?>
                             <tr>
-                                <td><strong><?php echo htmlspecialchars($mat['codigo']); ?></strong></td>
+                                <td><strong><?php echo htmlspecialchars($mat['codigo'] ?? ''); ?></strong></td>
                                 <td>
-                                    <strong><?php echo htmlspecialchars($mat['nombre']); ?></strong><br>
+                                    <strong><?php echo htmlspecialchars($mat['nombre'] ?? ''); ?></strong><br>
                                     <small class="text-muted"><?php echo ucfirst($mat['tipo']); ?></small>
                                 </td>
                                 <td>
@@ -200,6 +200,15 @@ foreach($alertas as $alerta) {
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+            </div>
+        <?php elseif($filtro): ?>
+            <div class="table-container">
+                <div class="empty-state">
+                    <div class="empty-state-icon">✅</div>
+                    <h2>Sin materiales en esta categoría</h2>
+                    <p>No hay materiales con la alerta "<?php echo $tipos_alerta[$filtro]['texto']; ?>"</p>
+                    <a href="alertas.php" class="btn btn-primary mt-20">Ver todas las alertas</a>
+                </div>
             </div>
         <?php else: ?>
             <div class="table-container">

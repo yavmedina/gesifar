@@ -173,10 +173,11 @@ $items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
                     <tr>
                         <th>#</th>
                         <th>Material</th>
-                        <th>Cantidad Solicitada</th>
+                        <th>Pedido</th>
                         <th>Estado</th>
-                        <th>Cantidad Entregada</th>
-                        <th>Motivo Rechazo</th>
+                        <th>Aprobado</th>
+                        <th>Entregado</th>
+                        <th>Motivo</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -202,6 +203,7 @@ $items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
                                     <span class="text-danger">✗ Rechazado</span>
                                 <?php endif; ?>
                             </td>
+                            <td><?php echo $item['aprobado'] == 1 ? (int)($item['cantidad_aprobada'] ?? $item['cantidad_solicitada']) : '-'; ?></td>
                             <td>
                                 <?php if($item['cantidad_entregada'] > 0): ?>
                                     <strong><?php echo $item['cantidad_entregada']; ?></strong>
@@ -224,12 +226,17 @@ $items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
         
         <!-- Acciones -->
         <div class="actions-bar">
-            <?php if($solicitud['id_estado'] == 1): ?>
+            <?php if($solicitud['id_estado'] == 1 && tienePermiso('solicitudes.validar')): ?>
                 <a href="revisar.php?id=<?php echo $id; ?>" class="btn btn-warning">📝 Revisar y Aprobar</a>
             <?php endif; ?>
             
-            <?php if($solicitud['id_estado'] == 2 || $solicitud['id_estado'] == 3): ?>
+            <?php if(($solicitud['id_estado'] == 2 || $solicitud['id_estado'] == 3) && tienePermiso('solicitudes.entregar')): ?>
                 <a href="entregar.php?id=<?php echo $id; ?>" class="btn btn-success">📦 Generar Entrega</a>
+            <?php endif; ?>
+            
+            <?php // Revisada pero no entregada: se puede volver a Pendiente (solo jefe de farmacia / admin) ?>
+            <?php if(in_array($solicitud['id_estado'], [2, 3, 4]) && empty($solicitud['id_egreso']) && tienePermiso('solicitudes.revertir')): ?>
+                <a href="revertir.php?id=<?php echo $id; ?>" class="btn btn-secondary">↩️ Volver a Pendiente</a>
             <?php endif; ?>
             
             <a href="index.php" class="btn btn-secondary">← Volver</a>

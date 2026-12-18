@@ -177,6 +177,15 @@
     min-width: 200px;
 }
 
+/* Los grupos con ancho máximo (botones, selects cortos) no usan el mínimo de 200px:
+   cuando min-width y max-width chocan, gana min-width, y los botones ocupaban 200px */
+.filter-group.maxw-100,
+.filter-group.maxw-140,
+.filter-group.maxw-200,
+.filter-group.maxw-250 {
+    min-width: 0;
+}
+
 .filter-group label {
     display: block;
     margin-bottom: 5px;
@@ -458,6 +467,22 @@ tr:hover {
 /* Estado activo / inactivo */
 .estado-activo { color: #16a34a; font-weight: bold; }
 .estado-inactivo { color: #dc2626; font-weight: bold; }
+
+/* Tarjetas clicables (envueltas en <a>): la grilla estira el link, no la tarjeta de adentro.
+   Con esto la tarjeta ocupa todo el alto del link y todas quedan de la misma altura */
+.stats-grid > a {
+    display: flex;
+}
+
+.stats-grid > a > .stat-card {
+    flex: 1;
+}
+
+/* Número de tarjeta en rojo (ej.: materiales sin stock > 0).
+   Hace falta la doble clase porque .stat-content h3 (style.css) fija el color azul */
+.stat-content h3.text-danger {
+    color: var(--danger-color);
+}
 
 /* Variante de grilla de estadísticas con tarjetas más angostas */
 .stats-grid-compact {

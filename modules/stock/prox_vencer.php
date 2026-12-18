@@ -48,7 +48,7 @@ $proximos = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <div class="page-header">
             <div class="flex-between">
                 <div>
-                    <h1>⚠️ Próximos a Vencer</h1>
+                    <h1>⏰ Próximos a Vencer</h1>
                     <p>Deben ser utilizados o descartados 1 semana antes de su fecha de vencimiento</p>
                 </div>
                 <div>

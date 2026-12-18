@@ -230,7 +230,7 @@ if($paso == 2) {
 
         if($detalle) {
             $vista = 'detalle';
-            $stmt_items = $db->prepare("SELECT numero_item, nombre_solicitado, cantidad_solicitada,
+            $stmt_items = $db->prepare("SELECT numero_item, nombre_solicitado, cantidad_solicitada, cantidad_aprobada,
                        aprobado, motivo_rechazo, cantidad_entregada
                 FROM detalle_solicitud WHERE id_solicitud = :id ORDER BY numero_item");
             $stmt_items->execute([':id' => $detalle['id_solicitud']]);
@@ -358,8 +358,8 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
                         <tr>
                             <th>Material</th>
                             <th>Pedido</th>
-                            <th>Resultado</th>
                             <th>Entregado</th>
+                            <th>Resultado</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -367,19 +367,20 @@ $materiales = $db->query("SELECT DISTINCT nombre FROM material WHERE activo = 1 
                             <tr>
                                 <td><?php echo htmlspecialchars($it['nombre_solicitado']); ?></td>
                                 <td><?php echo (int)$it['cantidad_solicitada']; ?></td>
+                                <td class="text-primary fw-bold"><?php echo (int)$it['cantidad_entregada']; ?></td>
                                 <td>
                                     <?php if($it['aprobado'] === null): ?>
                                         <span class="estado-sol estado-sol-pendiente">Pendiente</span>
                                     <?php elseif($it['aprobado']): ?>
-                                        <span class="estado-sol estado-sol-aprobada">Aprobado</span>
+                                        <?php $aprob = (int)($it['cantidad_aprobada'] ?? $it['cantidad_solicitada']); ?>
+                                        <span class="estado-sol estado-sol-aprobada">Aprobado<?php echo $aprob < (int)$it['cantidad_solicitada'] ? ": $aprob de " . (int)$it['cantidad_solicitada'] : ''; ?></span>
                                     <?php else: ?>
                                         <span class="estado-sol estado-sol-rechazada">Rechazado</span>
-                                        <?php if($it['motivo_rechazo']): ?>
-                                            <br><small><?php echo htmlspecialchars($it['motivo_rechazo']); ?></small>
-                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                    <?php if($it['aprobado'] !== null && $it['motivo_rechazo']): ?>
+                                        <br><small><?php echo htmlspecialchars($it['motivo_rechazo']); ?></small>
                                     <?php endif; ?>
                                 </td>
-                                <td><?php echo (int)$it['cantidad_entregada']; ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>

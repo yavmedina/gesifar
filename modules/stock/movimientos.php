@@ -143,8 +143,8 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
         <!-- Header si es de un material específico -->
         <?php if($material): ?>
             <div class="material-header">
-                <h3>📦 <?php echo htmlspecialchars($material['nombre']); ?></h3>
-                <p><strong>Código:</strong> <?php echo htmlspecialchars($material['codigo']); ?> | <strong>Stock actual:</strong> <?php echo $material['stock_actual']; ?> unidades</p>
+                <h3>📦 <?php echo htmlspecialchars($material['nombre'] ?? ''); ?></h3>
+                <p><strong>Código:</strong> <?php echo htmlspecialchars($material['codigo'] ?? ''); ?> | <strong>Stock actual:</strong> <?php echo $material['stock_actual']; ?> unidades</p>
             </div>
         <?php endif; ?>
         
@@ -233,8 +233,8 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 </td>
                                 <?php if($id_material == 0): ?>
                                     <td>
-                                        <strong><?php echo htmlspecialchars($mov['material_nombre']); ?></strong><br>
-                                        <small class="text-muted"><?php echo htmlspecialchars($mov['codigo']); ?></small>
+                                        <strong><?php echo htmlspecialchars($mov['material_nombre'] ?? ''); ?></strong><br>
+                                        <small class="text-muted"><?php echo htmlspecialchars($mov['codigo'] ?? ''); ?></small>
                                     </td>
                                 <?php endif; ?>
                                 <td>
@@ -255,11 +255,11 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                     <?php echo $mov['stock_anterior']; ?> → 
                                     <strong><?php echo $mov['stock_posterior']; ?></strong>
                                 </td>
-                                <td><?php echo htmlspecialchars($mov['lote']) ?: '-'; ?></td>
+                                <td><?php echo htmlspecialchars($mov['lote'] ?? '') ?: '-'; ?></td>
                                 <td>
-                                    <small><?php echo htmlspecialchars(substr($mov['motivo'], 0, 50)); ?><?php echo strlen($mov['motivo']) > 50 ? '...' : ''; ?></small>
+                                    <small><?php echo htmlspecialchars(substr($mov['motivo'] ?? '', 0, 50)); ?><?php echo strlen($mov['motivo'] ?? '') > 50 ? '...' : ''; ?></small>
                                 </td>
-                                <td><?php echo htmlspecialchars($mov['responsable']) ?: '-'; ?></td>
+                                <td><?php echo htmlspecialchars($mov['responsable'] ?? '') ?: '-'; ?></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>

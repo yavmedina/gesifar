@@ -2,23 +2,37 @@
    GESIFAR - ALERTAS DE STOCK
    ============================================ */
 
+/* 3 columnas fijas: 6 tarjetas = 2 filas de 3 (con auto-fit quedaban 5 + 1) */
 .alert-stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(3, 1fr);
     gap: 15px;
     margin-bottom: 30px;
 }
 
+/* Pantallas angostas: 2 columnas, y en celular 1 */
+@media (max-width: 900px) {
+    .alert-stats { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {
+    .alert-stats { grid-template-columns: 1fr; }
+}
+
+/* Tarjeta compacta: número y texto en la misma línea */
 .alert-stat-card {
     background: white;
-    padding: 20px;
+    padding: 12px 18px;
     border-radius: 8px;
     border-left: 4px solid;
+    display: flex;
+    align-items: center;
+    gap: 14px;
 }
 
 .alert-stat-card h3 {
-    margin: 0 0 10px 0;
-    font-size: 32px;
+    margin: 0;
+    font-size: 28px;
+    min-width: 36px;
 }
 
 .alert-stat-card p {
@@ -39,3 +53,30 @@
 .stat-stock-bajo h3    { color: #eab308; }
 .stat-sobrestock       { border-left-color: #3b82f6; }
 .stat-sobrestock h3    { color: #3b82f6; }
+
+/* Las tarjetas son links que filtran el listado */
+a.alert-stat-card {
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+    transition: box-shadow 0.15s, opacity 0.15s;
+}
+
+a.alert-stat-card:hover {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* Con un filtro aplicado, la tarjeta activa se resalta y las demás se atenúan */
+.alert-stat-card.activa {
+    box-shadow: 0 0 0 2px #1f2937;
+}
+
+.alert-stats.filtrando .alert-stat-card:not(.activa) {
+    opacity: 0.55;
+}
+
+.filtro-activo {
+    margin: -15px 0 20px 0;
+    color: #4b5563;
+    font-size: 14px;
+}

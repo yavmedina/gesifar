@@ -37,11 +37,15 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
     $id_presentacion_material = (int)$_POST['id_presentacion_material'];
     $cantidad = (int)$_POST['cantidad'];
     $lote = trim($_POST['lote']);
-    $fecha_vencimiento = $_POST['fecha_vencimiento'];
+    // Sin vencimiento: NULL (una cadena vacía en una columna DATE da error en MySQL)
+    $fecha_vencimiento = !empty($_POST['fecha_vencimiento']) ? $_POST['fecha_vencimiento'] : null;
     $precio = (float)$_POST['precio'];
     $tipo = $_POST['tipo'];
     
-    if($id_material > 0 && $id_presentacion_material > 0 && $cantidad > 0 && !empty($lote)) {
+    if($tipo == 'medicamentos' && $fecha_vencimiento === null) {
+        // Para medicamentos el vencimiento es obligatorio; para insumos es opcional
+        $error = "Los medicamentos requieren fecha de vencimiento";
+    } elseif($id_material > 0 && $id_presentacion_material > 0 && $cantidad > 0 && !empty($lote)) {
         // Obtener info del material y presentación
         $query = "SELECT m.*, p.descripcion as presentacion_desc
                   FROM material m
@@ -137,15 +141,16 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
                 // Crear lote
                 $query_lote = "INSERT INTO lotes_material (
                     id_material, lote, fecha_ingreso, fecha_vencimiento,
-                    cantidad_inicial, cantidad_actual, id_proveedor, id_presentacion_material
+                    cantidad_inicial, cantidad_actual, precio_unitario, id_proveedor, id_presentacion_material
                 ) VALUES (
-                    :material, :lote, CURDATE(), :venc, :cant, :cant, :prov, :id_pres_mat
+                    :material, :lote, CURDATE(), :venc, :cant, :cant, :precio, :prov, :id_pres_mat
                 )";
                 $stmt_lote = $db->prepare($query_lote);
                 $stmt_lote->bindParam(':material', $item['id_material']);
                 $stmt_lote->bindParam(':lote', $item['lote']);
                 $stmt_lote->bindParam(':venc', $item['fecha_vencimiento']);
                 $stmt_lote->bindParam(':cant', $item['cantidad']);
+                $stmt_lote->bindParam(':precio', $item['precio']);
                 $stmt_lote->bindParam(':prov', $id_proveedor);
                 $stmt_lote->bindParam(':id_pres_mat', $item['id_presentacion_material']);
                 $stmt_lote->execute();
@@ -154,14 +159,18 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
                 
                 // Detalle del ingreso
                 $query_det = "INSERT INTO detalle_ingreso_stock (
-                    id_ingreso, id_material, id_presentacion_material, cantidad_unidades, precio_unitario, id_lote_generado
+                    id_ingreso, id_material, id_presentacion_material, lote, fecha_vencimiento,
+                    cantidad_unidades, precio_unitario, id_lote_generado
                 ) VALUES (
-                    :ingreso, :material, :pres, :cantidad, :precio, :lote
+                    :ingreso, :material, :pres, :nro_lote, :venc,
+                    :cantidad, :precio, :lote
                 )";
                 $stmt_det = $db->prepare($query_det);
                 $stmt_det->bindParam(':ingreso', $id_ingreso);
                 $stmt_det->bindParam(':material', $item['id_material']);
                 $stmt_det->bindParam(':pres', $item['id_presentacion_material']);
+                $stmt_det->bindParam(':nro_lote', $item['lote']);        // número de lote (columna obligatoria)
+                $stmt_det->bindParam(':venc', $item['fecha_vencimiento']);
                 $stmt_det->bindParam(':cantidad', $item['cantidad']);
                 $stmt_det->bindParam(':precio', $item['precio']);
                 $stmt_det->bindParam(':lote', $id_lote);
@@ -207,12 +216,14 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
             unset($_SESSION['proveedor_ingreso']);
             unset($_SESSION['observaciones_ingreso']);
             
-            header("Location: ../../stock/index.php?msg=Ingreso $codigo registrado correctamente");
+            header("Location: ../../stock/index.php?msg=" . urlencode("Ingreso $codigo registrado correctamente"));
             exit();
             
         } catch(PDOException $e) {
-            $db->rollBack();
-            $error = "Error: " . $e->getMessage();
+            if($db->inTransaction()) $db->rollBack();
+            // El detalle técnico va al log del servidor, no a la pantalla
+            error_log("GESIFAR stock/ingreso: " . $e->getMessage());
+            $error = "No se pudo registrar el ingreso. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }
@@ -440,8 +451,8 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                         
                         <div class="form-grid">
                             <div class="form-group">
-                                <label>Fecha Vencimiento <span class="required">*</span></label>
-                                <input type="date" name="fecha_vencimiento" required>
+                                <label>Fecha de Vencimiento (si corresponde)</label>
+                                <input type="date" name="fecha_vencimiento">
                             </div>
                             
                             <div class="form-group">
@@ -487,7 +498,7 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                                     <td><?php echo htmlspecialchars($item['presentacion']); ?></td>
                                     <td><?php echo $item['cantidad']; ?></td>
                                     <td><?php echo htmlspecialchars($item['lote']); ?></td>
-                                    <td><?php echo date('d/m/Y', strtotime($item['fecha_vencimiento'])); ?></td>
+                                    <td><?php echo $item['fecha_vencimiento'] ? date('d/m/Y', strtotime($item['fecha_vencimiento'])) : '-'; ?></td>
                                     <td>$<?php echo number_format($item['precio'], 2); ?></td>
                                     <td>
                                         <a href="?eliminar=<?php echo $idx; ?>&tipo=medicamentos" class="btn btn-sm btn-danger">🗑️</a>
@@ -521,7 +532,7 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                                     <td><?php echo htmlspecialchars($item['presentacion']); ?></td>
                                     <td><?php echo $item['cantidad']; ?></td>
                                     <td><?php echo htmlspecialchars($item['lote']); ?></td>
-                                    <td><?php echo date('d/m/Y', strtotime($item['fecha_vencimiento'])); ?></td>
+                                    <td><?php echo $item['fecha_vencimiento'] ? date('d/m/Y', strtotime($item['fecha_vencimiento'])) : '-'; ?></td>
                                     <td>$<?php echo number_format($item['precio'], 2); ?></td>
                                     <td>
                                         <a href="?eliminar=<?php echo $idx; ?>&tipo=insumos" class="btn btn-sm btn-danger">🗑️</a>

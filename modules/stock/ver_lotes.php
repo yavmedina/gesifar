@@ -164,7 +164,7 @@ $stock_total = $material['stock_actual'];
                                     ];
                                     $estado_labels = [
                                         'VENCIDO' => '✗ Vencido',
-                                        'PROXIMO_VENCER' => '⚠️ Próx. Vencer',
+                                        'PROXIMO_VENCER' => '⏰ Próx. Vencer',
                                         'VIGENTE' => '✓ Vigente'
                                     ];
                                     ?>

@@ -140,6 +140,7 @@ CREATE TABLE `detalle_solicitud` (
   `nombre_solicitado` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `id_material` int DEFAULT NULL,
   `cantidad_solicitada` int NOT NULL,
+  `cantidad_aprobada` int DEFAULT NULL,
   `aprobado` tinyint(1) DEFAULT NULL,
   `cantidad_entregada` int DEFAULT '0',
   `motivo_rechazo` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL

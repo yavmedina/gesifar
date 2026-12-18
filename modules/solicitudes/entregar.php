@@ -108,7 +108,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $usuario = $_SESSION['username'] ?? (string)$_SESSION['usuario_id'];
             
             foreach($items as $item) {
-                $cantidad = (int)$item['cantidad_solicitada'];
+                // Se entrega lo aprobado (si es una solicitud anterior a este cambio, lo pedido)
+                $cantidad = (int)($item['cantidad_aprobada'] ?? $item['cantidad_solicitada']);
                 
                 // Stock actual, bloqueando la fila hasta terminar la transacción
                 $stmt_stock = $db->prepare("SELECT stock_actual FROM material WHERE id_material = :id FOR UPDATE");
@@ -183,12 +184,14 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
             
             // Actualizar solicitud
-            $stmt_tot = $db->prepare("SELECT COUNT(*) FROM detalle_solicitud WHERE id_solicitud = :id");
-            $stmt_tot->execute([':id' => $id]);
-            $items_totales = (int)$stmt_tot->fetchColumn();
-            $items_entregados = count($items);
+            // Entregada Total solo si TODOS los items se entregaron por la cantidad pedida
+            $stmt_falt = $db->prepare("SELECT COUNT(*) FROM detalle_solicitud
+                                       WHERE id_solicitud = :id
+                                         AND NOT (aprobado = 1 AND cantidad_entregada >= cantidad_solicitada)");
+            $stmt_falt->execute([':id' => $id]);
+            $items_incompletos = (int)$stmt_falt->fetchColumn();
             
-            $nuevo_estado = ($items_totales == $items_entregados) ? 5 : 6; // 5=Entregada Total, 6=Entregada Parcial
+            $nuevo_estado = ($items_incompletos == 0) ? 5 : 6; // 5=Entregada Total, 6=Entregada Parcial
             
             $query_upd_sol = "UPDATE solicitud 
                              SET id_estado = :estado, 
@@ -256,7 +259,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <thead>
                     <tr>
                         <th>Material</th>
-                        <th>Cantidad</th>
+                        <th>Pedido</th>
+                        <th>A entregar</th>
                         <th>Stock Disponible</th>
                     </tr>
                 </thead>
@@ -264,9 +268,11 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <?php foreach($items as $item): ?>
                         <tr>
                             <td><strong><?php echo htmlspecialchars($item['material_nombre']); ?></strong></td>
+                            <?php $a_entregar = (int)($item['cantidad_aprobada'] ?? $item['cantidad_solicitada']); ?>
                             <td><?php echo $item['cantidad_solicitada']; ?></td>
+                            <td><strong><?php echo $a_entregar; ?></strong></td>
                             <td>
-                                <?php if($item['stock_actual'] >= $item['cantidad_solicitada']): ?>
+                                <?php if($item['stock_actual'] >= $a_entregar): ?>
                                     <span class="text-success">✓ <?php echo $item['stock_actual']; ?></span>
                                 <?php else: ?>
                                     <span class="text-danger">⚠️ <?php echo $item['stock_actual']; ?> (Insuficiente)</span>

@@ -15,6 +15,8 @@ $db = $database->getConnection();
 // Filtros
 $busqueda = isset($_GET['busqueda']) ? trim($_GET['busqueda']) : '';
 $clasificacion = isset($_GET['clasificacion']) ? $_GET['clasificacion'] : '';
+// Tipo: solo se aceptan los dos valores de la columna material.tipo
+$tipo = (isset($_GET['tipo']) && in_array($_GET['tipo'], ['medicamento', 'insumo'])) ? $_GET['tipo'] : '';
 
 // Paginación
 $por_pagina = 15;
@@ -31,7 +33,10 @@ if(!isset($_GET['mostrar_sin_stock'])) {
 }
 
 if($busqueda) {
-    $where[] = "(m.codigo LIKE :busqueda OR m.nombre LIKE :busqueda OR m.principio_activo LIKE :busqueda)";
+    // También busca por número de lote (está en lotes_material, no en material)
+    $where[] = "(m.codigo LIKE :busqueda OR m.nombre LIKE :busqueda OR m.principio_activo LIKE :busqueda
+                 OR EXISTS (SELECT 1 FROM lotes_material lb
+                            WHERE lb.id_material = m.id_material AND lb.lote LIKE :busqueda))";
     $params[':busqueda'] = "%$busqueda%";
 }
 
@@ -39,6 +44,19 @@ if($clasificacion) {
     $where[] = "m.clasificacion_abc = :clasificacion";
     $params[':clasificacion'] = $clasificacion;
 }
+
+if($tipo) {
+    $where[] = "m.tipo = :tipo";
+    $params[':tipo'] = $tipo;
+}
+
+// Filtros actuales, para que la paginación no los pierda
+$filtros_url = http_build_query(array_filter([
+    'busqueda' => $busqueda,
+    'clasificacion' => $clasificacion,
+    'tipo' => $tipo,
+    'mostrar_sin_stock' => isset($_GET['mostrar_sin_stock']) ? 1 : null
+]));
 
 $where_clause = implode(" AND ", $where);
 
@@ -53,8 +71,16 @@ $total_registros = $stmt_count->fetch(PDO::FETCH_ASSOC)['total'];
 $total_paginas = ceil($total_registros / $por_pagina);
 
 // Obtener materiales
+// Si se busca, se muestran los lotes que coinciden (útil, por ejemplo, ante un retiro de lote)
+$columna_lotes = $busqueda
+    ? "(SELECT GROUP_CONCAT(CONCAT(lc.lote, ' (', lc.cantidad_actual, ')') ORDER BY lc.fecha_vencimiento SEPARATOR ', ')
+        FROM lotes_material lc
+        WHERE lc.id_material = m.id_material AND lc.lote LIKE :busqueda) AS lotes_coincidentes,"
+    : "NULL AS lotes_coincidentes,";
+
 $query = "SELECT 
     m.*,
+    $columna_lotes
     (SELECT lote FROM lotes_material 
      WHERE id_material = m.id_material AND cantidad_actual > 0 
      ORDER BY fecha_vencimiento ASC LIMIT 1) AS lote_proximo,
@@ -110,20 +136,22 @@ $stmt->execute();
 $materiales = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Estadísticas
+// Cada número se calcula por separado: antes 'unidades' se sumaba después de unir con los lotes
+// próximos a vencer, y un material con 2 o más de esos lotes se contaba varias veces
 $query_stats = "SELECT 
-    COUNT(DISTINCT m.tipo) as tipos,
-    SUM(m.stock_actual) as unidades,
+    (SELECT COALESCE(SUM(stock_actual), 0) FROM material WHERE activo = 1) as unidades,
+    (SELECT COUNT(*) FROM material WHERE activo = 1 AND stock_actual = 0) as sin_stock,
     (SELECT SUM(l.cantidad_actual * COALESCE(di.precio_unitario, 0))
      FROM lotes_material l
      LEFT JOIN detalle_ingreso_stock di ON l.id_lote = di.id_lote_generado
      WHERE l.cantidad_actual > 0) as valor,
-    COUNT(DISTINCT l.id_material) as proximos_vencer
-FROM material m
-LEFT JOIN lotes_material l ON m.id_material = l.id_material 
-    AND l.fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
-    AND l.fecha_vencimiento >= CURDATE()
-    AND l.cantidad_actual > 0
-WHERE m.activo = 1";
+    (SELECT COUNT(DISTINCT l.id_material)
+     FROM lotes_material l
+     JOIN material m ON m.id_material = l.id_material
+     WHERE m.activo = 1
+       AND l.cantidad_actual > 0
+       AND l.fecha_vencimiento >= CURDATE()
+       AND l.fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)) as proximos_vencer";
 
 $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
 ?>
@@ -196,14 +224,6 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
             <?php endif; ?>
             
             <div class="stat-card">
-                <div class="stat-icon">📦</div>
-                <div class="stat-content">
-                    <h3><?php echo $stats['tipos']; ?></h3>
-                    <p>Tipos de Materiales</p>
-                </div>
-            </div>
-            
-            <div class="stat-card">
                 <div class="stat-icon">📊</div>
                 <div class="stat-content">
                     <h3><?php echo number_format($stats['unidades']); ?></h3>
@@ -220,13 +240,24 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                         </div>
                 </div>
             </a>
+            
+            <!-- Sin stock: reemplaza al botón "Ver Sin Stock" que estaba en la barra de filtros -->
+            <a class="link-plain" href="sin_stock.php">
+                <div class="stat-card">
+                    <div class="stat-icon">🚫</div>
+                    <div class="stat-content">
+                        <h3 class="<?php echo $stats['sin_stock'] > 0 ? 'text-danger' : ''; ?>"><?php echo $stats['sin_stock']; ?></h3>
+                        <p>Materiales Sin Stock</p>
+                    </div>
+                </div>
+            </a>
         </div>
         
         <!-- Filtros -->
         <form method="GET" action="" class="filters-bar">
             <div class="filter-group">
                 <label>🔍 Buscar</label>
-                <input type="text" name="busqueda" placeholder="Código, nombre, principio activo..." value="<?php echo htmlspecialchars($busqueda); ?>">
+                <input type="text" name="busqueda" placeholder="Código, nombre, principio activo o lote..." value="<?php echo htmlspecialchars($busqueda); ?>">
             </div>
             
             <div class="filter-group maxw-200">
@@ -236,6 +267,15 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                     <option value="A" <?php echo $clasificacion == 'A' ? 'selected' : ''; ?>>A - Alta</option>
                     <option value="B" <?php echo $clasificacion == 'B' ? 'selected' : ''; ?>>B - Media</option>
                     <option value="C" <?php echo $clasificacion == 'C' ? 'selected' : ''; ?>>C - Baja</option>
+                </select>
+            </div>
+            
+            <div class="filter-group maxw-200">
+                <label>Tipo</label>
+                <select name="tipo">
+                    <option value="">Todos</option>
+                    <option value="medicamento" <?php echo $tipo == 'medicamento' ? 'selected' : ''; ?>>💊 Medicamentos</option>
+                    <option value="insumo" <?php echo $tipo == 'insumo' ? 'selected' : ''; ?>>🩹 Insumos</option>
                 </select>
             </div>
             
@@ -249,10 +289,6 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                 <a href="index.php" class="btn btn-secondary w-100 text-center">Limpiar</a>
             </div>
             
-            <div class="filter-group maxw-140">
-                <label>&nbsp;</label>
-                <a href="sin_stock.php" class="btn btn-danger w-100 text-center">Ver Sin Stock</a>
-            </div>
         </form>
         
         <!-- Tabla -->
@@ -292,7 +328,12 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                                         <?php echo $material['clasificacion_abc']; ?>
                                     </span>
                                 </td>
-                                <td><?php echo htmlspecialchars($material['lote_proximo']) ?: '-'; ?></td>
+                                <td>
+                                    <?php echo htmlspecialchars($material['lote_proximo'] ?? '') ?: '-'; ?>
+                                    <?php if($material['lotes_coincidentes']): ?>
+                                        <br><small class="text-primary" title="Lotes que coinciden con la búsqueda (cantidad actual)">🔍 <?php echo htmlspecialchars($material['lotes_coincidentes']); ?></small>
+                                    <?php endif; ?>
+                                </td>
                                 <td>
                                     <?php if($material['venc_proximo']): ?>
                                         <?php echo date('d/m/Y', strtotime($material['venc_proximo'])); ?>
@@ -340,19 +381,19 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
         <?php if($total_paginas > 1): ?>
             <div class="pagination">
                 <?php if($pagina > 1): ?>
-                    <a href="?pagina=<?php echo $pagina-1; ?>&busqueda=<?php echo urlencode($busqueda); ?>&clasificacion=<?php echo $clasificacion; ?>">« Anterior</a>
+                    <a href="?pagina=<?php echo $pagina-1; ?>&<?php echo htmlspecialchars($filtros_url); ?>">« Anterior</a>
                 <?php endif; ?>
                 
                 <?php for($i = max(1, $pagina-2); $i <= min($total_paginas, $pagina+2); $i++): ?>
                     <?php if($i == $pagina): ?>
                         <span class="active"><?php echo $i; ?></span>
                     <?php else: ?>
-                        <a href="?pagina=<?php echo $i; ?>&busqueda=<?php echo urlencode($busqueda); ?>&clasificacion=<?php echo $clasificacion; ?>"><?php echo $i; ?></a>
+                        <a href="?pagina=<?php echo $i; ?>&<?php echo htmlspecialchars($filtros_url); ?>"><?php echo $i; ?></a>
                     <?php endif; ?>
                 <?php endfor; ?>
                 
                 <?php if($pagina < $total_paginas): ?>
-                    <a href="?pagina=<?php echo $pagina+1; ?>&busqueda=<?php echo urlencode($busqueda); ?>&clasificacion=<?php echo $clasificacion; ?>">Siguiente »</a>
+                    <a href="?pagina=<?php echo $pagina+1; ?>&<?php echo htmlspecialchars($filtros_url); ?>">Siguiente »</a>
                 <?php endif; ?>
             </div>
         <?php endif; ?>

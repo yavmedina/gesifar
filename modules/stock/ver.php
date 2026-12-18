@@ -146,7 +146,7 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
         <div class="page-header">
             <div class="flex-between">
                 <div>
-                    <h1>Detalle de <strong><?php echo htmlspecialchars($material['nombre']); ?></strong></h1>
+                    <h1>Detalle de <strong><?php echo htmlspecialchars($material['nombre'] ?? ''); ?></strong></h1>
 
                 </div>
                 <div class="flex-gap">
@@ -173,30 +173,30 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                 </div>
                     <div class="detail-row">
                     <span class="detail-label">Código:</span>
-                    <span class="detail-value"><strong><?php echo htmlspecialchars($material['codigo']); ?></strong></span>
+                    <span class="detail-value"><strong><?php echo htmlspecialchars($material['codigo'] ?? ''); ?></strong></span>
                 </div>
                 <?php if($material['principio_activo']): ?>
                     <div class="detail-row">
                         <span class="detail-label">Principio Activo:</span>
-                        <span class="detail-value"><?php echo htmlspecialchars($material['principio_activo']); ?></span>
+                        <span class="detail-value"><?php echo htmlspecialchars($material['principio_activo'] ?? ''); ?></span>
                     </div>
                 <?php endif; ?>
                 <?php if($material['concentracion']): ?>
                     <div class="detail-row">
                         <span class="detail-label">Concentración:</span>
-                        <span class="detail-value"><?php echo htmlspecialchars($material['concentracion']); ?></span>
+                        <span class="detail-value"><?php echo htmlspecialchars($material['concentracion'] ?? ''); ?></span>
                     </div>
                 <?php endif; ?>
                 <?php if($material['forma_farmaceutica']): ?>
                     <div class="detail-row">
                         <span class="detail-label">Forma Farmacéutica:</span>
-                        <span class="detail-value"><?php echo htmlspecialchars($material['forma_farmaceutica']); ?></span>
+                        <span class="detail-value"><?php echo htmlspecialchars($material['forma_farmaceutica'] ?? ''); ?></span>
                     </div>
                 <?php endif; ?>
                 <?php if($material['descripcion']): ?>
                     <div class="detail-row">
                         <span class="detail-label">Descripción:</span>
-                        <span class="detail-value"><?php echo htmlspecialchars($material['descripcion']); ?></span>
+                        <span class="detail-value"><?php echo htmlspecialchars($material['descripcion'] ?? ''); ?></span>
                     </div>
                 <?php endif; ?>
             </div>
@@ -255,11 +255,11 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                         <tbody>
                             <?php foreach($presentaciones as $pres): ?>
                                 <tr>
-                                    <td><strong><?php echo htmlspecialchars($pres['descripcion']); ?></strong></td>
+                                    <td><strong><?php echo htmlspecialchars($pres['descripcion'] ?? ''); ?></strong></td>
                                     <td class="text-center">
                                         <span>
                                             <?php if($material['nombre_comercial']): ?>
-                                                <?php echo htmlspecialchars($material['nombre_comercial']); ?>
+                                                <?php echo htmlspecialchars($material['nombre_comercial'] ?? ''); ?>
                                                 <?php else: ?>
                                                     Genérico
                                             <?php endif; ?>
@@ -324,7 +324,7 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                     <tbody>
                         <?php foreach($lotes as $lote): ?>
                             <tr>
-                                <td><strong><?php echo htmlspecialchars($lote['lote']); ?></strong></td>
+                                <td><strong><?php echo htmlspecialchars($lote['lote'] ?? ''); ?></strong></td>
                                 <td><?php echo $lote['cantidad_actual']; ?></td>
                                 <td><?php echo $lote['fecha_vencimiento'] ? date('d/m/Y', strtotime($lote['fecha_vencimiento'])) : '-'; ?></td>
                                 <td>
@@ -349,7 +349,7 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                     ];
                                     $estado_labels = [
                                         'VENCIDO' => '✗ Vencido',
-                                        'PROXIMO_VENCER' => '⚠️ Próx. Vencer',
+                                        'PROXIMO_VENCER' => '⏰ Próx. Vencer',
                                         'VIGENTE' => '✓ Vigente'
                                     ];
                                     ?>
@@ -357,8 +357,8 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                         <?php echo $estado_labels[$lote['estado_lote']]; ?>
                                     </span>
                                 </td>
-                                <td><?php echo $lote['proveedor'] ? htmlspecialchars($lote['proveedor']) : '-'; ?></td>
-                                <td><?php echo $lote['presentacion'] ? htmlspecialchars($lote['presentacion']) : '-'; ?></td>
+                                <td><?php echo $lote['proveedor'] ? htmlspecialchars($lote['proveedor'] ?? '') : '-'; ?></td>
+                                <td><?php echo $lote['presentacion'] ? htmlspecialchars($lote['presentacion'] ?? '') : '-'; ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -386,8 +386,8 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                     <tbody>
                         <?php foreach($costos as $costo): ?>
                             <tr>
-                                <td><?php echo $costo['proveedor'] ? htmlspecialchars($costo['proveedor']) : '-'; ?></td>
-                                <td><?php echo $costo['presentacion'] ? htmlspecialchars($costo['presentacion']) : '-'; ?></td>
+                                <td><?php echo $costo['proveedor'] ? htmlspecialchars($costo['proveedor'] ?? '') : '-'; ?></td>
+                                <td><?php echo $costo['presentacion'] ? htmlspecialchars($costo['presentacion'] ?? '') : '-'; ?></td>
                                 <td><strong>$<?php echo number_format($costo['precio_promedio'], 2); ?></strong></td>
                                 <td><?php echo $costo['stock_lotes']; ?></td>
                                 <td><strong>$<?php echo number_format($costo['valor_total'], 2); ?></strong></td>
@@ -432,8 +432,8 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                 </td>
                                 <td><?php echo $mov['cantidad']; ?></td>
                                 <td><?php echo $mov['stock_anterior']; ?> → <?php echo $mov['stock_posterior']; ?></td>
-                                <td><?php echo htmlspecialchars($mov['lote']) ?: '-'; ?></td>
-                                <td><?php echo htmlspecialchars($mov['area']) ?: '-'; ?></td>
+                                <td><?php echo htmlspecialchars($mov['lote'] ?? '') ?: '-'; ?></td>
+                                <td><?php echo htmlspecialchars($mov['area'] ?? '') ?: '-'; ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>

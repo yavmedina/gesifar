@@ -10,6 +10,7 @@ require_once '../../includes/permisos.php';
 verificarPermiso('solicitudes.validar');  // el permiso que existe en la tabla permisos
 
 require_once '../../config/database.php';
+require_once '../../includes/stock.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -38,6 +39,8 @@ $query_items = "SELECT
     d.*,
     m.nombre as material_nombre,
     m.stock_actual,
+    " . sqlUnidadesVencidas('m') . " AS unidades_vencidas,
+    " . sqlStockUtilizable('m') . " AS stock_utilizable,
     m.id_material as mat_id
 FROM detalle_solicitud d
 LEFT JOIN material m ON d.id_material = m.id_material
@@ -69,7 +72,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         if($aprobado) {
             $cant_aprobada = (int)($_POST["cantidad_aprobada_$idd"] ?? 0);
-            $tope = min((int)$item['cantidad_solicitada'], max(0, (int)$item['stock_actual']));
+            // Tope por stock UTILIZABLE: las unidades de lotes vencidos no se pueden entregar
+            $tope = min((int)$item['cantidad_solicitada'], (int)$item['stock_utilizable']);
             if($tope < 1) {
                 $error = "Item " . $item['numero_item'] . ": no hay stock disponible, no se puede aprobar";
                 break;
@@ -191,7 +195,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                         <div>
                             <strong>Item <?php echo $item['numero_item']; ?>: <?php echo htmlspecialchars($item['nombre_solicitado']); ?></strong>
                             <?php if($item['material_nombre']): ?>
-                                <br><small class="text-success">✓ <?php echo htmlspecialchars($item['material_nombre']); ?> | Stock: <?php echo $item['stock_actual']; ?></small>
+                                <br><small class="text-success">✓ <?php echo htmlspecialchars($item['material_nombre']); ?> | Stock utilizable: <?php echo (int)$item['stock_utilizable']; ?></small>
+                                <?php if($item['unidades_vencidas'] > 0): ?>
+                                    <br><small class="text-danger">💀 <?php echo (int)$item['unidades_vencidas']; ?> unidades vencidas en stock: no se pueden entregar</small>
+                                <?php endif; ?>
                             <?php else: ?>
                                 <br><small class="text-warning">⚠️ No identificado en sistema</small>
                             <?php endif; ?>
@@ -202,8 +209,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                     </div>
                     
                     <?php
-                    // Tope: lo pedido, o el stock si no alcanza
-                    $stock_item = max(0, (int)$item['stock_actual']);
+                    // Tope: lo pedido, o el stock utilizable si no alcanza (sin unidades vencidas)
+                    $stock_item = (int)$item['stock_utilizable'];
                     $tope = min((int)$item['cantidad_solicitada'], $stock_item);
                     $se_puede_aprobar = $item['material_nombre'] && $tope >= 1;
                     ?>

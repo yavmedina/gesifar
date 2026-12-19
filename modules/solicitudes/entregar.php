@@ -10,6 +10,7 @@ require_once '../../includes/permisos.php';
 verificarPermiso('solicitudes.entregar');
 
 require_once '../../config/database.php';
+require_once '../../includes/stock.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -37,7 +38,9 @@ if(!$solicitud) {
 $query_items = "SELECT 
     d.*,
     m.nombre as material_nombre,
-    m.stock_actual
+    m.stock_actual,
+    " . sqlUnidadesVencidas('m') . " AS unidades_vencidas,
+    " . sqlStockUtilizable('m') . " AS stock_utilizable
 FROM detalle_solicitud d
 JOIN material m ON d.id_material = m.id_material
 WHERE d.id_solicitud = :id AND d.aprobado = 1
@@ -112,12 +115,18 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $cantidad = (int)($item['cantidad_aprobada'] ?? $item['cantidad_solicitada']);
                 
                 // Stock actual, bloqueando la fila hasta terminar la transacción
-                $stmt_stock = $db->prepare("SELECT stock_actual FROM material WHERE id_material = :id FOR UPDATE");
+                $stmt_stock = $db->prepare("SELECT stock_actual, " . sqlUnidadesVencidas('m') . " AS vencidas
+                                            FROM material m WHERE m.id_material = :id FOR UPDATE");
                 $stmt_stock->execute([':id' => $item['id_material']]);
-                $stock = (int)$stmt_stock->fetchColumn();
+                $fila_stock = $stmt_stock->fetch(PDO::FETCH_ASSOC);
+                $stock = (int)$fila_stock['stock_actual'];
+                // Las unidades de lotes vencidos no se pueden entregar
+                $utilizable = max(0, $stock - (int)$fila_stock['vencidas']);
                 
-                if($stock < $cantidad) {
-                    throw new RuntimeException("Stock insuficiente de " . $item['material_nombre'] . ": hay $stock y se necesitan $cantidad");
+                if($utilizable < $cantidad) {
+                    throw new RuntimeException("Stock insuficiente de " . $item['material_nombre'] . ": hay $utilizable utilizables"
+                        . ((int)$fila_stock['vencidas'] > 0 ? " (" . (int)$fila_stock['vencidas'] . " vencidas no se entregan)" : "")
+                        . " y se necesitan $cantidad");
                 }
                 
                 // Detalle del egreso (la solicitud no indica presentación: queda NULL)
@@ -126,8 +135,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $stmt_det->execute([':egreso' => $id_egreso, ':material' => $item['id_material'], ':cant' => $cantidad]);
                 
                 // Lotes FIFO: primero lo que vence antes
+                // Lotes FIFO, SIN los vencidos: nunca se entrega un lote con fecha pasada
                 $stmt_lotes = $db->prepare("SELECT id_lote, lote, cantidad_actual FROM lotes_material
                                             WHERE id_material = :material AND cantidad_actual > 0
+                                              AND (fecha_vencimiento IS NULL OR fecha_vencimiento >= CURDATE())
                                             ORDER BY fecha_vencimiento ASC, id_lote ASC");
                 $stmt_lotes->execute([':material' => $item['id_material']]);
                 $lotes = $stmt_lotes->fetchAll(PDO::FETCH_ASSOC);
@@ -272,10 +283,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                             <td><?php echo $item['cantidad_solicitada']; ?></td>
                             <td><strong><?php echo $a_entregar; ?></strong></td>
                             <td>
-                                <?php if($item['stock_actual'] >= $a_entregar): ?>
-                                    <span class="text-success">✓ <?php echo $item['stock_actual']; ?></span>
+                                <?php if($item['stock_utilizable'] >= $a_entregar): ?>
+                                    <span class="text-success">✓ <?php echo (int)$item['stock_utilizable']; ?></span>
                                 <?php else: ?>
-                                    <span class="text-danger">⚠️ <?php echo $item['stock_actual']; ?> (Insuficiente)</span>
+                                    <span class="text-danger">⚠️ <?php echo (int)$item['stock_utilizable']; ?> (Insuficiente)</span>
+                                <?php endif; ?>
+                                <?php if($item['unidades_vencidas'] > 0): ?>
+                                    <br><small class="text-danger">💀 <?php echo (int)$item['unidades_vencidas']; ?> vencidas, no se entregan</small>
                                 <?php endif; ?>
                             </td>
                         </tr>

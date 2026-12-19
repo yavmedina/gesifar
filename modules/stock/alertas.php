@@ -7,71 +7,81 @@ if(!isset($_SESSION['usuario_id'])) {
 }
 
 require_once '../../config/database.php';
+require_once '../../includes/stock.php';
 
 $database = new Database();
 $db = $database->getConnection();
 
-// Obtener materiales con alertas
-$query = "SELECT 
-    m.*,
-    (SELECT MIN(fecha_vencimiento) FROM lotes_material 
-     WHERE id_material = m.id_material AND cantidad_actual > 0) as fecha_vencimiento,
-    DATEDIFF(
+// Obtener materiales con alertas.
+// Cada condición se calcula POR SEPARADO (un material puede tener varias: por ejemplo,
+// un lote vencido y además estar bajo su punto de pedido). Las tarjetas cuentan cada
+// condición; el listado completo muestra cada material una vez, con su alerta más grave.
+// Punto de pedido y stock bajo se miden con el stock UTILIZABLE (sin unidades vencidas).
+$vencidas   = sqlUnidadesVencidas('m');
+$utilizable = sqlStockUtilizable('m');
+
+$query = "SELECT * FROM (
+    SELECT 
+        m.*,
+        $vencidas AS unidades_vencidas,
+        $utilizable AS stock_utilizable,
         (SELECT MIN(fecha_vencimiento) FROM lotes_material 
-         WHERE id_material = m.id_material AND cantidad_actual > 0),
-        CURDATE()
-    ) as dias_vencimiento,
-    CASE 
-        WHEN (SELECT MIN(fecha_vencimiento) FROM lotes_material 
-              WHERE id_material = m.id_material AND cantidad_actual > 0) < CURDATE() THEN 'VENCIDO'
-        WHEN m.stock_actual <= 0 THEN 'SIN_STOCK'
-        WHEN DATEDIFF(
+          WHERE id_material = m.id_material AND cantidad_actual > 0) AS vencimiento_lote,  -- (m.* ya trae una fecha_vencimiento vieja)
+        DATEDIFF(
             (SELECT MIN(fecha_vencimiento) FROM lotes_material 
-             WHERE id_material = m.id_material AND cantidad_actual > 0),
+              WHERE id_material = m.id_material AND cantidad_actual > 0),
             CURDATE()
-        ) <= 30 THEN 'PROXIMO_VENCER'
-        WHEN m.stock_actual <= m.punto_pedido THEN 'PUNTO_PEDIDO'
-        WHEN m.stock_actual <= m.stock_minimo THEN 'STOCK_BAJO'
-        WHEN m.stock_actual >= m.stock_maximo THEN 'SOBRESTOCK'
-        ELSE 'OK'
-    END as tipo_alerta
-FROM material m
-WHERE m.activo = 1
-HAVING tipo_alerta != 'OK'
+        ) AS dias_vencimiento,
+        ($vencidas > 0) AS c_vencido,
+        EXISTS (SELECT 1 FROM lotes_material lp
+                 WHERE lp.id_material = m.id_material AND lp.cantidad_actual > 0
+                   AND lp.fecha_vencimiento >= CURDATE()
+                   AND lp.fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)) AS c_proximo_vencer,
+        (m.stock_actual > 0 AND $utilizable <= m.punto_pedido) AS c_punto_pedido,
+        (m.stock_actual > 0 AND $utilizable > m.punto_pedido AND $utilizable <= m.stock_minimo) AS c_stock_bajo,
+        (m.stock_actual <= 0) AS c_sin_stock,
+        (m.stock_maximo > 0 AND m.stock_actual >= m.stock_maximo) AS c_sobrestock
+    FROM material m
+    WHERE m.activo = 1
+) x
+WHERE c_vencido OR c_proximo_vencer OR c_punto_pedido OR c_stock_bajo OR c_sin_stock OR c_sobrestock
 ORDER BY
-    CASE tipo_alerta
-        -- Mismo orden que las tarjetas (definido por farmacia)
-        WHEN 'VENCIDO' THEN 1      -- material vencido en el estante: riesgo de dispensarlo
-        WHEN 'PROXIMO_VENCER' THEN 2
-        WHEN 'PUNTO_PEDIDO' THEN 3
-        WHEN 'STOCK_BAJO' THEN 4
-        WHEN 'SIN_STOCK' THEN 5
-        WHEN 'SOBRESTOCK' THEN 6
-        ELSE 7
+    -- Orden de gravedad definido por farmacia (el mismo de las tarjetas)
+    CASE
+        WHEN c_vencido THEN 1          -- material vencido en el estante: riesgo de dispensarlo
+        WHEN c_proximo_vencer THEN 2
+        WHEN c_punto_pedido THEN 3
+        WHEN c_stock_bajo THEN 4
+        WHEN c_sin_stock THEN 5
+        ELSE 6                         -- sobrestock
     END,
-    m.nombre ASC";
+    nombre ASC";
 
 $stmt = $db->query($query);
 $alertas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Contar por tipo de alerta
-$stats = [
-    'sin_stock' => 0,
-    'vencido' => 0,
-    'proximo_vencer' => 0,
-    'punto_pedido' => 0,
-    'stock_bajo' => 0,
-    'sobrestock' => 0
+// Columna de cada condición, en orden de gravedad
+$condiciones = [
+    'VENCIDO'        => 'c_vencido',
+    'PROXIMO_VENCER' => 'c_proximo_vencer',
+    'PUNTO_PEDIDO'   => 'c_punto_pedido',
+    'STOCK_BAJO'     => 'c_stock_bajo',
+    'SIN_STOCK'      => 'c_sin_stock',
+    'SOBRESTOCK'     => 'c_sobrestock',
 ];
 
-foreach($alertas as $alerta) {
-    switch($alerta['tipo_alerta']) {
-        case 'SIN_STOCK': $stats['sin_stock']++; break;
-        case 'VENCIDO': $stats['vencido']++; break;
-        case 'PROXIMO_VENCER': $stats['proximo_vencer']++; break;
-        case 'PUNTO_PEDIDO': $stats['punto_pedido']++; break;
-        case 'STOCK_BAJO': $stats['stock_bajo']++; break;
-        case 'SOBRESTOCK': $stats['sobrestock']++; break;
+// Etiqueta del listado = la condición más grave; las tarjetas cuentan cada condición
+$stats = ['vencido' => 0, 'proximo_vencer' => 0, 'punto_pedido' => 0,
+          'stock_bajo' => 0, 'sin_stock' => 0, 'sobrestock' => 0];
+foreach($alertas as $i => $a) {
+    $alertas[$i]['tipo_alerta'] = null;
+    foreach($condiciones as $codigo => $col) {
+        if($a[$col]) {
+            $stats[strtolower($codigo)]++;
+            if($alertas[$i]['tipo_alerta'] === null) {
+                $alertas[$i]['tipo_alerta'] = $codigo;
+            }
+        }
     }
 }
 
@@ -87,8 +97,9 @@ $tipos_alerta = [
 ];
 $filtro = (isset($_GET['tipo']) && isset($tipos_alerta[$_GET['tipo']])) ? $_GET['tipo'] : '';
 
+// Con filtro se muestran TODOS los que cumplen esa condición (aunque tengan otra más grave)
 $alertas_mostradas = $filtro
-    ? array_values(array_filter($alertas, function($a) use ($filtro) { return $a['tipo_alerta'] === $filtro; }))
+    ? array_values(array_filter($alertas, function($a) use ($filtro, $condiciones) { return (bool)$a[$condiciones[$filtro]]; }))
     : $alertas;
 ?>
 <!DOCTYPE html>
@@ -164,6 +175,9 @@ $alertas_mostradas = $filtro
                                 </td>
                                 <td>
                                     <strong><?php echo $mat['stock_actual']; ?></strong> / <?php echo $mat['stock_maximo']; ?><br>
+                                    <?php if($mat['unidades_vencidas'] > 0): ?>
+                                        <small class="text-danger">💀 <?php echo (int)$mat['unidades_vencidas']; ?> vencidas · <?php echo (int)$mat['stock_utilizable']; ?> utilizables</small><br>
+                                    <?php endif; ?>
                                     <small class="text-muted">
                                         Mín: <?php echo $mat['stock_minimo']; ?> | 
                                         PP: <?php echo $mat['punto_pedido']; ?>
@@ -173,8 +187,8 @@ $alertas_mostradas = $filtro
                                     <?php echo $mat['clasificacion_abc']; ?>
                                 </td>
                                 <td>
-                                    <?php if($mat['fecha_vencimiento']): ?>
-                                        <?php echo date('d/m/Y', strtotime($mat['fecha_vencimiento'])); ?><br>
+                                    <?php if($mat['vencimiento_lote']): ?>
+                                        <?php echo date('d/m/Y', strtotime($mat['vencimiento_lote'])); ?><br>
                                         <small class="<?php echo $mat['dias_vencimiento'] < 0 ? 'text-danger' : ($mat['dias_vencimiento'] <= 30 ? 'text-warning' : 'text-muted'); ?>">
                                             (<?php echo $mat['dias_vencimiento']; ?> días)
                                         </small>

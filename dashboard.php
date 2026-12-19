@@ -18,10 +18,12 @@ $query = "SELECT COUNT(*) as total FROM solicitud WHERE id_estado = 1";
 $stmt = $db->query($query);
 $solicitudes_pendientes = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 
-// Materiales bajo punto de pedido: activos, con stock, y stock <= punto de pedido ("¿qué tengo que pedir?").
+// Materiales bajo punto de pedido: activos, con stock, y stock UTILIZABLE <= punto de pedido
+// ("¿qué tengo que pedir?"). Mismo criterio que la tarjeta "Punto de Pedido" de Alertas.
 // Los de stock 0 no entran: tienen su propia tarjeta (Sin Stock) en el módulo Stock.
-$query = "SELECT COUNT(*) as total FROM material
-          WHERE activo = 1 AND stock_actual > 0 AND stock_actual <= punto_pedido";
+require_once 'includes/stock.php';
+$query = "SELECT COUNT(*) as total FROM material m
+          WHERE m.activo = 1 AND m.stock_actual > 0 AND " . sqlStockUtilizable('m') . " <= m.punto_pedido";
 $stmt = $db->query($query);
 $bajo_punto_pedido = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 

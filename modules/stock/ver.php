@@ -8,6 +8,7 @@ if(!isset($_SESSION['usuario_id'])) {
 
 require_once '../../includes/permisos.php';
 require_once '../../config/database.php';
+require_once '../../includes/stock.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -25,6 +26,7 @@ $query = "SELECT
     ff.descripcion AS forma_farmaceutica,
     DATEDIFF(m.fecha_vencimiento, CURDATE()) AS dias_vencimiento,
     (m.stock_actual * m.precio_unitario) AS valor_total,
+    " . sqlUnidadesVencidas('m') . " AS unidades_vencidas,
     CASE 
         WHEN m.stock_actual <= 0 THEN 'SIN_STOCK'
         WHEN m.stock_actual <= m.punto_pedido THEN 'PUNTO_PEDIDO'
@@ -162,6 +164,13 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
             </div>
         </div>
         
+        <?php if(!empty($_GET['msg'])): ?>
+            <div class="alert alert-success"><?php echo htmlspecialchars($_GET['msg']); ?></div>
+        <?php endif; ?>
+        <?php if(!empty($_GET['error'])): ?>
+            <div class="alert alert-error"><?php echo htmlspecialchars($_GET['error']); ?></div>
+        <?php endif; ?>
+        
         <!-- FILA 1 INICIO: Información General y Control de Stock -->
         <div class="detail-grid">
             <!--INICIO Información General -->
@@ -209,6 +218,15 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                     <span class="detail-label">Stock Actual:</span>
                     <span class="detail-value stock-actual-value"><?php echo $material['stock_actual']; ?> unidades</span>
                 </div>
+                <?php if($material['unidades_vencidas'] > 0): ?>
+                    <div class="detail-row">
+                        <span class="detail-label">Utilizable:</span>
+                        <span class="detail-value" title="Las unidades vencidas no se entregan. Dé de baja cada lote vencido al retirarlo del estante.">
+                            <?php echo max(0, $material['stock_actual'] - $material['unidades_vencidas']); ?> utilizables ·
+                            <span class="text-danger fw-bold"><?php echo (int)$material['unidades_vencidas']; ?> vencidas</span>
+                        </span>
+                    </div>
+                <?php endif; ?>
                 
                 <?php 
                 $porcentaje = $material['stock_maximo'] > 0 ? ($material['stock_actual'] / $material['stock_maximo']) * 100 : 0;
@@ -319,6 +337,7 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                             <th>Estado</th>
                             <th>Proveedor</th>
                             <th>Presentación</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -359,6 +378,12 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                 </td>
                                 <td><?php echo $lote['proveedor'] ? htmlspecialchars($lote['proveedor'] ?? '') : '-'; ?></td>
                                 <td><?php echo $lote['presentacion'] ? htmlspecialchars($lote['presentacion'] ?? '') : '-'; ?></td>
+                                <td>
+                                    <?php if($lote['estado_lote'] == 'VENCIDO' && tienePermiso('stock.ajuste')): ?>
+                                        <a href="movimientos/baja_vencimiento.php?id_lote=<?php echo (int)$lote['id_lote']; ?>"
+                                           class="btn btn-sm btn-danger nowrap" title="Registrar el retiro de este lote vencido">💀 Dar de baja</a>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -388,9 +413,9 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                             <tr>
                                 <td><?php echo $costo['proveedor'] ? htmlspecialchars($costo['proveedor'] ?? '') : '-'; ?></td>
                                 <td><?php echo $costo['presentacion'] ? htmlspecialchars($costo['presentacion'] ?? '') : '-'; ?></td>
-                                <td><strong>$<?php echo number_format($costo['precio_promedio'], 2); ?></strong></td>
+                                <td><strong>$<?php echo number_format((float)($costo['precio_promedio'] ?? 0), 2); ?></strong></td>
                                 <td><?php echo $costo['stock_lotes']; ?></td>
-                                <td><strong>$<?php echo number_format($costo['valor_total'], 2); ?></strong></td>
+                                <td><strong>$<?php echo number_format((float)($costo['valor_total'] ?? 0), 2); ?></strong></td>
                             </tr>
                         <?php endforeach; ?>
                         <tr class="total-row">

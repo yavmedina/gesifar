@@ -2,6 +2,7 @@
 -- GESIFAR - Remitos de devolución de medicamentos vencidos
 -- Correr en Laragon y en la Raspberry (base gesifar)
 -- ============================================
+SET NAMES utf8mb4;
 
 -- Datos de la institución (emisor del remito) y numeración propia del talonario
 CREATE TABLE `institucion` (

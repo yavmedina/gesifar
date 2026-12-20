@@ -12,7 +12,7 @@ verificarPermiso('stock.remitos');
 require_once '../../../config/database.php';
 require_once '_comun.php';
 
-// Crea un remito en borrador para el destinatario elegido y lleva a armarlo
+// Crea un remito en borrador para el destinatario y el tipo elegidos, y lleva a armarlo
 
 if($_SERVER['REQUEST_METHOD'] != 'POST') {
     header("Location: index.php");
@@ -30,11 +30,17 @@ if($stmt->fetchColumn() == 0) {
     exit();
 }
 
+$tipo = $_POST['tipo'] ?? '';
+if(!in_array($tipo, ['vencimiento', 'no_conformidad'])) {
+    header("Location: index.php?error=" . urlencode("Seleccione el tipo de remito"));
+    exit();
+}
+
 $pv = (int)$db->query("SELECT remito_punto_venta FROM institucion WHERE id = 1")->fetchColumn();
 
-$stmt = $db->prepare("INSERT INTO remito_devolucion (punto_venta, id_proveedor, estado, usuario_creacion)
-                      VALUES (:pv, :prov, 'borrador', :usuario)");
-$stmt->execute([':pv' => $pv ?: 1, ':prov' => $id_proveedor, ':usuario' => usuarioActual()]);
+$stmt = $db->prepare("INSERT INTO remito_devolucion (punto_venta, id_proveedor, estado, tipo, usuario_creacion)
+                      VALUES (:pv, :prov, 'borrador', :tipo, :usuario)");
+$stmt->execute([':pv' => $pv ?: 1, ':prov' => $id_proveedor, ':tipo' => $tipo, ':usuario' => usuarioActual()]);
 
 header("Location: editar.php?id=" . $db->lastInsertId());
 exit();

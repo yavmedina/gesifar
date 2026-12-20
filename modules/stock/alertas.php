@@ -16,14 +16,16 @@ $db = $database->getConnection();
 // Cada condición se calcula POR SEPARADO (un material puede tener varias: por ejemplo,
 // un lote vencido y además estar bajo su punto de pedido). Las tarjetas cuentan cada
 // condición; el listado completo muestra cada material una vez, con su alerta más grave.
-// Punto de pedido y stock bajo se miden con el stock UTILIZABLE (sin unidades vencidas).
+// Punto de pedido y stock bajo se miden con el stock UTILIZABLE (sin unidades vencidas ni bloqueadas).
 $vencidas   = sqlUnidadesVencidas('m');
+$bloqueadas = sqlUnidadesBloqueadas('m');
 $utilizable = sqlStockUtilizable('m');
 
 $query = "SELECT * FROM (
     SELECT 
         m.*,
         $vencidas AS unidades_vencidas,
+        $bloqueadas AS unidades_bloqueadas,
         $utilizable AS stock_utilizable,
         (SELECT MIN(fecha_vencimiento) FROM lotes_material 
           WHERE id_material = m.id_material AND cantidad_actual > 0) AS vencimiento_lote,  -- (m.* ya trae una fecha_vencimiento vieja)
@@ -32,6 +34,11 @@ $query = "SELECT * FROM (
               WHERE id_material = m.id_material AND cantidad_actual > 0),
             CURDATE()
         ) AS dias_vencimiento,
+        -- Lote bloqueado con unidades en farmacia o todavía en alguna área sin cerrar
+        EXISTS (SELECT 1 FROM lotes_material lb
+                 WHERE lb.id_material = m.id_material AND lb.bloqueado = 1
+                   AND (lb.cantidad_actual > 0
+                        OR EXISTS (SELECT 1 FROM lote_retiro_area r WHERE r.id_lote = lb.id_lote AND r.cerrado = 0))) AS c_bloqueado,
         ($vencidas > 0) AS c_vencido,
         EXISTS (SELECT 1 FROM lotes_material lp
                  WHERE lp.id_material = m.id_material AND lp.cantidad_actual > 0
@@ -44,10 +51,11 @@ $query = "SELECT * FROM (
     FROM material m
     WHERE m.activo = 1
 ) x
-WHERE c_vencido OR c_proximo_vencer OR c_punto_pedido OR c_stock_bajo OR c_sin_stock OR c_sobrestock
+WHERE c_bloqueado OR c_vencido OR c_proximo_vencer OR c_punto_pedido OR c_stock_bajo OR c_sin_stock OR c_sobrestock
 ORDER BY
     -- Orden de gravedad definido por farmacia (el mismo de las tarjetas)
     CASE
+        WHEN c_bloqueado THEN 0        -- lote no conforme: hay que recuperarlo de las áreas
         WHEN c_vencido THEN 1          -- material vencido en el estante: riesgo de dispensarlo
         WHEN c_proximo_vencer THEN 2
         WHEN c_punto_pedido THEN 3
@@ -62,6 +70,7 @@ $alertas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Columna de cada condición, en orden de gravedad
 $condiciones = [
+    'BLOQUEADO'      => 'c_bloqueado',
     'VENCIDO'        => 'c_vencido',
     'PROXIMO_VENCER' => 'c_proximo_vencer',
     'PUNTO_PEDIDO'   => 'c_punto_pedido',
@@ -71,7 +80,7 @@ $condiciones = [
 ];
 
 // Etiqueta del listado = la condición más grave; las tarjetas cuentan cada condición
-$stats = ['vencido' => 0, 'proximo_vencer' => 0, 'punto_pedido' => 0,
+$stats = ['bloqueado' => 0, 'vencido' => 0, 'proximo_vencer' => 0, 'punto_pedido' => 0,
           'stock_bajo' => 0, 'sin_stock' => 0, 'sobrestock' => 0];
 foreach($alertas as $i => $a) {
     $alertas[$i]['tipo_alerta'] = null;
@@ -88,6 +97,7 @@ foreach($alertas as $i => $a) {
 // Filtro por tipo de alerta (las tarjetas son links). Los totales de las tarjetas no se filtran.
 // El orden de este array es el orden de las tarjetas (y coincide con el del listado)
 $tipos_alerta = [
+    'BLOQUEADO'      => ['clase' => 'stat-bloqueado',      'texto' => '🚫 Lotes Bloqueados',  'stat' => 'bloqueado'],
     'VENCIDO'        => ['clase' => 'stat-vencido',        'texto' => '💀 Vencidos',          'stat' => 'vencido'],
     'PROXIMO_VENCER' => ['clase' => 'stat-proximo-vencer', 'texto' => '⏰ Próximos a Vencer', 'stat' => 'proximo_vencer'],
     'PUNTO_PEDIDO'   => ['clase' => 'stat-punto-pedido',   'texto' => '🛒 Punto de Pedido',   'stat' => 'punto_pedido'],
@@ -125,7 +135,7 @@ $alertas_mostradas = $filtro
                     <p>Materiales que requieren atención inmediata</p>
                 </div>
                 <div class="flex-gap flex-wrap">
-                    <?php if($stats['vencido'] > 0 && tienePermiso('stock.remitos')): ?>
+                    <?php if(($stats['vencido'] > 0 || $stats['bloqueado'] > 0) && tienePermiso('stock.remitos')): ?>
                         <a href="remitos/index.php" class="btn btn-danger">🚚 Remitos de Devolución</a>
                     <?php endif; ?>
                     <a href="index.php" class="btn btn-secondary">← Volver al Stock</a>
@@ -180,6 +190,9 @@ $alertas_mostradas = $filtro
                                     <strong><?php echo $mat['stock_actual']; ?></strong> / <?php echo $mat['stock_maximo']; ?><br>
                                     <?php if($mat['unidades_vencidas'] > 0): ?>
                                         <small class="text-danger">💀 <?php echo (int)$mat['unidades_vencidas']; ?> vencidas · <?php echo (int)$mat['stock_utilizable']; ?> utilizables</small><br>
+                                    <?php endif; ?>
+                                    <?php if($mat['c_bloqueado']): ?>
+                                        <small class="text-danger">🚫 <?php echo (int)$mat['unidades_bloqueadas']; ?> bloqueadas en farmacia · ver lotes en la ficha</small><br>
                                     <?php endif; ?>
                                     <small class="text-muted">
                                         Mín: <?php echo $mat['stock_minimo']; ?> | 

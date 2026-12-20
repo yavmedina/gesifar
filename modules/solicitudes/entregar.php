@@ -40,6 +40,7 @@ $query_items = "SELECT
     m.nombre as material_nombre,
     m.stock_actual,
     " . sqlUnidadesVencidas('m') . " AS unidades_vencidas,
+    " . sqlUnidadesBloqueadas('m') . " AS unidades_bloqueadas,
     " . sqlStockUtilizable('m') . " AS stock_utilizable
 FROM detalle_solicitud d
 JOIN material m ON d.id_material = m.id_material
@@ -115,17 +116,21 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $cantidad = (int)($item['cantidad_aprobada'] ?? $item['cantidad_solicitada']);
                 
                 // Stock actual, bloqueando la fila hasta terminar la transacción
-                $stmt_stock = $db->prepare("SELECT stock_actual, " . sqlUnidadesVencidas('m') . " AS vencidas
+                $stmt_stock = $db->prepare("SELECT stock_actual, " . sqlUnidadesVencidas('m') . " AS vencidas,
+                                                   " . sqlUnidadesBloqueadas('m') . " AS bloqueadas
                                             FROM material m WHERE m.id_material = :id FOR UPDATE");
                 $stmt_stock->execute([':id' => $item['id_material']]);
                 $fila_stock = $stmt_stock->fetch(PDO::FETCH_ASSOC);
                 $stock = (int)$fila_stock['stock_actual'];
-                // Las unidades de lotes vencidos no se pueden entregar
-                $utilizable = max(0, $stock - (int)$fila_stock['vencidas']);
+                // Las unidades de lotes vencidos o bloqueados no se pueden entregar
+                $utilizable = max(0, $stock - (int)$fila_stock['vencidas'] - (int)$fila_stock['bloqueadas']);
                 
                 if($utilizable < $cantidad) {
+                    $no_entregables = [];
+                    if((int)$fila_stock['vencidas'] > 0) $no_entregables[] = (int)$fila_stock['vencidas'] . " vencidas";
+                    if((int)$fila_stock['bloqueadas'] > 0) $no_entregables[] = (int)$fila_stock['bloqueadas'] . " bloqueadas";
                     throw new RuntimeException("Stock insuficiente de " . $item['material_nombre'] . ": hay $utilizable utilizables"
-                        . ((int)$fila_stock['vencidas'] > 0 ? " (" . (int)$fila_stock['vencidas'] . " vencidas no se entregan)" : "")
+                        . ($no_entregables ? " (" . implode(' y ', $no_entregables) . " no se entregan)" : "")
                         . " y se necesitan $cantidad");
                 }
                 
@@ -135,9 +140,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $stmt_det->execute([':egreso' => $id_egreso, ':material' => $item['id_material'], ':cant' => $cantidad]);
                 
                 // Lotes FIFO: primero lo que vence antes
-                // Lotes FIFO, SIN los vencidos: nunca se entrega un lote con fecha pasada
+                // Lotes FIFO, SIN los vencidos ni los bloqueados: nunca se entrega un lote con fecha pasada o no conforme
                 $stmt_lotes = $db->prepare("SELECT id_lote, lote, cantidad_actual FROM lotes_material
-                                            WHERE id_material = :material AND cantidad_actual > 0
+                                            WHERE id_material = :material AND cantidad_actual > 0 AND bloqueado = 0
                                               AND (fecha_vencimiento IS NULL OR fecha_vencimiento >= CURDATE())
                                             ORDER BY fecha_vencimiento ASC, id_lote ASC");
                 $stmt_lotes->execute([':material' => $item['id_material']]);
@@ -160,10 +165,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $stmt_upd_lote = $db->prepare("UPDATE lotes_material SET cantidad_actual = cantidad_actual - :cant WHERE id_lote = :lote");
                 $stmt_mov = $db->prepare("INSERT INTO movimiento_stock (
                         id_material, tipo_movimiento, cantidad, stock_anterior, stock_posterior,
-                        fecha, hora, lote, id_lote, motivo, id_personal, id_solicitud
+                        fecha, hora, lote, id_lote, motivo, id_personal, id_solicitud, id_area
                     ) VALUES (
                         :material, 'egreso', :cant, :ant, :post,
-                        CURDATE(), CURTIME(), :lote, :id_lote, :motivo, :usuario, :solicitud
+                        CURDATE(), CURTIME(), :lote, :id_lote, :motivo, :usuario, :solicitud, :area
                     )");
                 
                 foreach($porciones as $por) {
@@ -179,7 +184,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                         ':id_lote' => $por['id_lote'],
                         ':motivo' => "Entrega " . $solicitud['codigo_solicitud'] . " ($codigo)",
                         ':usuario' => $usuario,
-                        ':solicitud' => $id
+                        ':solicitud' => $id,
+                        ':area' => $id_area   // dónde quedó el lote (para un retiro posterior)
                     ]);
                     $stock -= $por['cant'];
                 }
@@ -290,6 +296,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <?php endif; ?>
                                 <?php if($item['unidades_vencidas'] > 0): ?>
                                     <br><small class="text-danger">💀 <?php echo (int)$item['unidades_vencidas']; ?> vencidas, no se entregan</small>
+                                <?php endif; ?>
+                                <?php if($item['unidades_bloqueadas'] > 0): ?>
+                                    <br><small class="text-danger">🚫 <?php echo (int)$item['unidades_bloqueadas']; ?> bloqueadas, no se entregan</small>
                                 <?php endif; ?>
                             </td>
                         </tr>

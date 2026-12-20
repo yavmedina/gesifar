@@ -71,13 +71,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $cantidad = (int)($_POST['cantidad'] ?? 0);
 
             // El lote tiene que estar vencido y con unidades libres (no reservadas en otro remito)
-            $disponibles = lotesVencidosDisponibles($db, $id);
+            $disponibles = lotesDisponiblesRemito($db, $id, $remito['tipo']);
             $lote = null;
             foreach($disponibles as $l) {
                 if((int)$l['id_lote'] === $id_lote) $lote = $l;
             }
             if(!$lote) {
-                throw new RuntimeException("Seleccione un lote vencido disponible");
+                throw new RuntimeException($remito['tipo'] == 'no_conformidad' ? "Seleccione un lote bloqueado disponible" : "Seleccione un lote vencido disponible");
             }
             if($cantidad < 1 || $cantidad > (int)$lote['disponible']) {
                 throw new RuntimeException("La cantidad debe estar entre 1 y " . (int)$lote['disponible']);
@@ -115,8 +115,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             // Se vuelve a validar cada ítem: el lote pudo cambiar desde que se agregó
             $reservado = sqlReservadoEnOtrosRemitos('l', $id);
-            $stmt = $db->prepare("SELECT d.id_detalle, d.cantidad, l.id_lote, l.lote, l.fecha_vencimiento,
+            $condicion = sqlCondicionTipo('l', $remito['tipo']);
+            $stmt = $db->prepare("SELECT d.id_detalle, d.cantidad, l.id_lote, l.lote, l.fecha_vencimiento, l.bloqueo_detalle,
                                          l.cantidad_actual - $reservado AS disponible,
+                                         ($condicion) AS corresponde_tipo,
                                          m.nombre, m.nombre_comercial, m.gtin,
                                          pres.descripcion AS presentacion,
                                          (SELECT COALESCE(NULLIF(i.remito_factura, ''), i.codigo_ingreso)
@@ -141,7 +143,15 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $stmt_snap = $db->prepare("UPDATE remito_devolucion_detalle SET descripcion = :desc, gtin = :gtin,
                                        lote = :lote, fecha_vencimiento = :venc, referencia_origen = :ref
                                        WHERE id_detalle = :det");
+            $detalles = [];
             foreach($items as $it) {
+                if(!$it['corresponde_tipo']) {
+                    throw new RuntimeException("El lote " . $it['lote'] . ($remito['tipo'] == 'no_conformidad'
+                        ? " ya no está bloqueado" : " ya no corresponde a un remito por vencimiento") . ". Quítelo del remito");
+                }
+                if($remito['tipo'] == 'no_conformidad') {
+                    $detalles[] = "Lote " . $it['lote'] . ": " . $it['bloqueo_detalle'];
+                }
                 if((int)$it['cantidad'] > (int)$it['disponible']) {
                     throw new RuntimeException("El lote " . $it['lote'] . " ya no tiene " . $it['cantidad'] . " unidades disponibles. Quite o corrija el ítem");
                 }
@@ -156,10 +166,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             $numero = (int)$inst['remito_proximo_numero'];
             $stmt = $db->prepare("UPDATE remito_devolucion
-                                  SET estado = 'emitido', punto_venta = :pv, numero = :num,
+                                  SET estado = 'emitido', punto_venta = :pv, numero = :num, detalle = :detalle,
                                       usuario_emision = :usuario, fecha_emision = NOW()
                                   WHERE id_remito = :id AND estado = 'borrador'");
-            $stmt->execute([':pv' => $inst['remito_punto_venta'], ':num' => $numero, ':usuario' => usuarioActual(), ':id' => $id]);
+            // No conformidad: el motivo de bloqueo de cada lote queda en el remito (se imprime en el PDF)
+            $stmt->execute([':pv' => $inst['remito_punto_venta'], ':num' => $numero,
+                            ':detalle' => $detalles ? implode("\n", array_unique($detalles)) : null,
+                            ':usuario' => usuarioActual(), ':id' => $id]);
             if($stmt->rowCount() != 1) {
                 throw new RuntimeException("El remito ya no está en borrador");
             }
@@ -184,7 +197,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 $items = itemsRemito($db, $id);
-$disponibles = lotesVencidosDisponibles($db, $id);
+$disponibles = lotesDisponiblesRemito($db, $id, $remito['tipo']);
+$es_nc = ($remito['tipo'] == 'no_conformidad');
 $proveedores = $db->query("SELECT id_proveedor, razon_social FROM proveedor WHERE activo = 1 ORDER BY razon_social")->fetchAll(PDO::FETCH_ASSOC);
 $total_unidades = array_sum(array_column($items, 'cantidad'));
 ?>
@@ -208,7 +222,7 @@ $total_unidades = array_sum(array_column($items, 'cantidad'));
             <div class="flex-between">
                 <div>
                     <h1>📝 Remito de Devolución (borrador)</h1>
-                    <p>Agregue los lotes vencidos que se devuelven y emita el remito</p>
+                    <p><?php echo tipoRemito($remito['tipo'])['texto']; ?> · Agregue los lotes <?php echo $es_nc ? 'bloqueados' : 'vencidos'; ?> que se devuelven y emita el remito</p>
                 </div>
                 <div>
                     <a href="index.php" class="btn btn-secondary">← Volver a Remitos</a>
@@ -297,19 +311,21 @@ $total_unidades = array_sum(array_column($items, 'cantidad'));
                     </tbody>
                 </table>
             <?php else: ?>
-                <p class="text-muted">Todavía no hay ítems. Agregue los lotes vencidos que se devuelven.</p>
+                <p class="text-muted">Todavía no hay ítems. Agregue los lotes <?php echo $es_nc ? 'bloqueados' : 'vencidos'; ?> que se devuelven.</p>
             <?php endif; ?>
 
             <?php if(count($disponibles) > 0): ?>
                 <form method="POST" class="agregar-lote">
                     <div class="form-group">
-                        <label>Lote vencido</label>
+                        <label><?php echo $es_nc ? 'Lote bloqueado' : 'Lote vencido'; ?></label>
                         <select name="id_lote" required>
                             <option value="">Seleccione...</option>
                             <?php foreach($disponibles as $l): ?>
                                 <option value="<?php echo $l['id_lote']; ?>">
                                     <?php echo htmlspecialchars($l['nombre'] . ' — Lote ' . $l['lote']
-                                        . ' — Venció ' . date('d/m/Y', strtotime($l['fecha_vencimiento']))
+                                        . ($es_nc
+                                            ? ' — ' . mb_strimwidth($l['bloqueo_detalle'] ?? '', 0, 50, '…')
+                                            : ' — Venció ' . date('d/m/Y', strtotime($l['fecha_vencimiento'])))
                                         . ' — Disponible: ' . $l['disponible']); ?>
                                 </option>
                             <?php endforeach; ?>
@@ -326,7 +342,7 @@ $total_unidades = array_sum(array_column($items, 'cantidad'));
                 </form>
                 <small class="text-muted">Indique las unidades que realmente van en el envío (las que retiró del estante).</small>
             <?php else: ?>
-                <p class="text-muted mt-10">No hay más lotes vencidos disponibles para agregar.</p>
+                <p class="text-muted mt-10">No hay más lotes <?php echo $es_nc ? 'bloqueados' : 'vencidos'; ?> disponibles para agregar.</p>
             <?php endif; ?>
         </div>
 

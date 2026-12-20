@@ -176,8 +176,8 @@ $pdf->Linea('Domicilio: ', dato($remito['proveedor_direccion'], '-'), 91);
 $pdf->Linea('GLN Destino: ', dato($remito['proveedor_gln'], '-'), 91);
 
 $pdf->SetXY(107, $y1 + 7.5);
-$pdf->Linea('Motivo: ', 'DEVOLUCIÓN DE MEDICAMENTOS VENCIDOS', 91);
-$pdf->Linea('Condición: ', 'Sin valor comercial (para canje / destrucción)', 91);
+$pdf->Linea('Motivo: ', tipoRemito($remito['tipo'])['motivo'], 91);
+$pdf->Linea('Condición: ', $remito['tipo'] == 'no_conformidad' ? 'Para canje / reposición / nota de crédito' : 'Sin valor comercial (para canje / destrucción)', 91);
 $pdf->Linea('N° Evento SNT (ANMAT): ', '____________________ (si aplica)', 91);
 $pdf->Linea('Transportista: ', dato($remito['transportista'], '_________________________________'), 91);
 
@@ -254,13 +254,23 @@ $pdf->SetFont('Helvetica', 'B', 8);
 $pdf->SetX(12);
 $pdf->Cell(0, 5, t('OBSERVACIONES Y CONTROL DE EMBALAJE:'), 0, 2);
 $pdf->Linea('Cantidad de bultos / cajas cerradas: ', dato($remito['bultos'], '______') . '        N° de precinto(s): ' . dato($remito['precintos'], '____________________'), 186);
+if(!empty($remito['detalle'])) {
+    // No conformidad: motivo de bloqueo de cada lote
+    $pdf->SetX(12);
+    $pdf->SetFont('Helvetica', 'B', 8);
+    $pdf->Cell(186, 4.6, t('Motivo de la no conformidad:'), 0, 2);
+    $pdf->SetFont('Helvetica', '', 8);
+    $pdf->MultiCell(186, 4, t($remito['detalle']), 0, 'L');
+    $pdf->SetX(12);
+}
 if(!empty($remito['observaciones'])) {
+    $pdf->SetX(12);
     $pdf->SetFont('Helvetica', '', 8);
     $pdf->MultiCell(186, 4, t($remito['observaciones']), 0, 'L');
     $pdf->SetX(12);
 }
 $pdf->SetFont('Helvetica', '', 7.5);
-$pdf->MultiCell(186, 3.8, t('Mercadería segregada en área de cuarentena/vencidos, embalada e identificada según Buenas Prácticas de Distribución.'), 0, 'L');
+$pdf->MultiCell(186, 3.8, t('Mercadería segregada en área de cuarentena, embalada e identificada según Buenas Prácticas de Distribución.'), 0, 'L');
 $pdf->Rect(10, $yo, $ancho, $pdf->GetY() - $yo + 2);
 
 // ---------- 5) Firmas ----------

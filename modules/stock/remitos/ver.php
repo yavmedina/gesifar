@@ -75,7 +75,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && ($_POST['accion'] ?? '') == 'confirma
                 id_material, tipo_movimiento, cantidad, stock_anterior, stock_posterior,
                 fecha, hora, lote, id_lote, motivo, id_personal
             ) VALUES (
-                :material, 'vencimiento', :cant, :ant, :post, CURDATE(), CURTIME(), :lote, :id_lote, :motivo, :usuario
+                :material, :tipo_mov, :cant, :ant, :post, CURDATE(), CURTIME(), :lote, :id_lote, :motivo, :usuario
             )");
 
         foreach($items as $it) {
@@ -94,7 +94,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && ($_POST['accion'] ?? '') == 'confirma
                 ':material' => $it['id_material'], ':cant' => $descuento,
                 ':ant' => $stock, ':post' => $stock - $descuento,
                 ':lote' => $it['lote'], ':id_lote' => $it['id_lote'],
-                ':motivo' => "Devolución por vencimiento - Remito $numero a " . $remito['proveedor'],
+                // Vencidos: 'vencimiento' | No conformes: 'devolucion_proveedor'
+                ':tipo_mov' => $remito['tipo'] == 'no_conformidad' ? 'devolucion_proveedor' : 'vencimiento',
+                ':motivo' => ($remito['tipo'] == 'no_conformidad' ? "Devolución por no conformidad" : "Devolución por vencimiento")
+                           . " - Remito $numero a " . $remito['proveedor'],
                 ':usuario' => $usuario
             ]);
         }
@@ -167,7 +170,7 @@ $est = estadoRemito($remito['estado']);
             <div class="flex-between">
                 <div>
                     <h1>🚚 Remito <?php echo $numero; ?></h1>
-                    <p><span class="estado-remito <?php echo $est['clase']; ?>"><?php echo $est['texto']; ?></span></p>
+                    <p><span class="estado-remito <?php echo $est['clase']; ?>"><?php echo $est['texto']; ?></span> · <?php echo tipoRemito($remito['tipo'])['texto']; ?></p>
                 </div>
                 <div>
                     <a href="index.php" class="btn btn-secondary">← Volver a Remitos</a>
@@ -195,6 +198,9 @@ $est = estadoRemito($remito['estado']);
                     <div class="detail-row"><span class="detail-label">Anulado:</span><span class="detail-value"><?php echo date('d/m/Y H:i', strtotime($remito['fecha_anulacion'])); ?> (<?php echo htmlspecialchars($remito['usuario_anulacion'] ?? ''); ?>): <?php echo htmlspecialchars($remito['motivo_anulacion'] ?? ''); ?></span></div>
                 <?php endif; ?>
             </div>
+            <?php if($remito['detalle']): ?>
+                <p class="mt-10"><strong>Motivo de la no conformidad:</strong><br><?php echo nl2br(htmlspecialchars($remito['detalle'])); ?></p>
+            <?php endif; ?>
             <?php if($remito['observaciones']): ?>
                 <p class="mt-10"><strong>Observaciones:</strong> <?php echo nl2br(htmlspecialchars($remito['observaciones'])); ?></p>
             <?php endif; ?>

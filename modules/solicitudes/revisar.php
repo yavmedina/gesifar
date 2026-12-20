@@ -40,6 +40,7 @@ $query_items = "SELECT
     m.nombre as material_nombre,
     m.stock_actual,
     " . sqlUnidadesVencidas('m') . " AS unidades_vencidas,
+    " . sqlUnidadesBloqueadas('m') . " AS unidades_bloqueadas,
     " . sqlStockUtilizable('m') . " AS stock_utilizable,
     m.id_material as mat_id
 FROM detalle_solicitud d
@@ -198,6 +199,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <br><small class="text-success">✓ <?php echo htmlspecialchars($item['material_nombre']); ?> | Stock utilizable: <?php echo (int)$item['stock_utilizable']; ?></small>
                                 <?php if($item['unidades_vencidas'] > 0): ?>
                                     <br><small class="text-danger">💀 <?php echo (int)$item['unidades_vencidas']; ?> unidades vencidas en stock: no se pueden entregar</small>
+                                <?php endif; ?>
+                                <?php if($item['unidades_bloqueadas'] > 0): ?>
+                                    <br><small class="text-danger">🚫 <?php echo (int)$item['unidades_bloqueadas']; ?> unidades bloqueadas en stock: no se pueden entregar</small>
                                 <?php endif; ?>
                             <?php else: ?>
                                 <br><small class="text-warning">⚠️ No identificado en sistema</small>

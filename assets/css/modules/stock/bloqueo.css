@@ -1,0 +1,46 @@
+/* ============================================
+   GESIFAR - Bloqueo de lote por no conformidad
+   ============================================ */
+
+.bloqueo-form {
+    margin-bottom: 20px;
+}
+.bloqueo-form .section-title {
+    margin-top: 0;
+}
+.bloqueo-form p {
+    margin-bottom: 15px;
+}
+
+.lote-bloqueado {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: #f8d7da;
+    color: #721c24;
+    font-weight: 600;
+}
+
+/* Acciones por área: aviso, devolución y cierre, una debajo de otra */
+.accion-area {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+}
+.accion-area input[type="text"] {
+    width: 160px;
+}
+.accion-area input[type="number"] {
+    width: 90px;
+}
+.aviso-celda {
+    min-width: 170px;
+}
+
+.remito-acciones {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}

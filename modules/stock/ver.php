@@ -27,6 +27,7 @@ $query = "SELECT
     DATEDIFF(m.fecha_vencimiento, CURDATE()) AS dias_vencimiento,
     (m.stock_actual * m.precio_unitario) AS valor_total,
     " . sqlUnidadesVencidas('m') . " AS unidades_vencidas,
+    " . sqlUnidadesBloqueadas('m') . " AS unidades_bloqueadas,
     CASE 
         WHEN m.stock_actual <= 0 THEN 'SIN_STOCK'
         WHEN m.stock_actual <= m.punto_pedido THEN 'PUNTO_PEDIDO'
@@ -68,6 +69,7 @@ $query_lotes = "SELECT
     pres.descripcion as presentacion,
     DATEDIFF(l.fecha_vencimiento, CURDATE()) as dias_para_vencer,
     CASE
+        WHEN l.bloqueado = 1 THEN 'BLOQUEADO'
         WHEN l.fecha_vencimiento < CURDATE() THEN 'VENCIDO'
         WHEN DATEDIFF(l.fecha_vencimiento, CURDATE()) <= 30 THEN 'PROXIMO_VENCER'
         ELSE 'VIGENTE'
@@ -76,7 +78,10 @@ FROM lotes_material l
 LEFT JOIN proveedor p ON l.id_proveedor = p.id_proveedor
 LEFT JOIN presentacion_material pm ON l.id_presentacion_material = pm.id_presentacion_material
 LEFT JOIN presentaciones pres ON pm.id_presentacion = pres.id_presentacion
-WHERE l.id_material = :id AND l.cantidad_actual > 0
+WHERE l.id_material = :id
+  AND (l.cantidad_actual > 0
+       -- un lote bloqueado sin unidades en farmacia se sigue mostrando mientras haya áreas por recuperar
+       OR EXISTS (SELECT 1 FROM lote_retiro_area r WHERE r.id_lote = l.id_lote AND r.cerrado = 0))
 ORDER BY l.fecha_vencimiento ASC";
 
 $stmt_lotes = $db->prepare($query_lotes);
@@ -218,12 +223,17 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                     <span class="detail-label">Stock Actual:</span>
                     <span class="detail-value stock-actual-value"><?php echo $material['stock_actual']; ?> unidades</span>
                 </div>
-                <?php if($material['unidades_vencidas'] > 0): ?>
+                <?php if($material['unidades_vencidas'] > 0 || $material['unidades_bloqueadas'] > 0): ?>
                     <div class="detail-row">
                         <span class="detail-label">Utilizable:</span>
-                        <span class="detail-value" title="Las unidades vencidas no se entregan. Dé de baja cada lote vencido al retirarlo del estante.">
-                            <?php echo max(0, $material['stock_actual'] - $material['unidades_vencidas']); ?> utilizables ·
-                            <span class="text-danger fw-bold"><?php echo (int)$material['unidades_vencidas']; ?> vencidas</span>
+                        <span class="detail-value" title="Las unidades vencidas o bloqueadas no se entregan: salen con un remito de devolución.">
+                            <?php echo max(0, $material['stock_actual'] - $material['unidades_vencidas'] - $material['unidades_bloqueadas']); ?> utilizables
+                            <?php if($material['unidades_vencidas'] > 0): ?>
+                                · <span class="text-danger fw-bold"><?php echo (int)$material['unidades_vencidas']; ?> vencidas</span>
+                            <?php endif; ?>
+                            <?php if($material['unidades_bloqueadas'] > 0): ?>
+                                · <span class="text-danger fw-bold"><?php echo (int)$material['unidades_bloqueadas']; ?> bloqueadas</span>
+                            <?php endif; ?>
                         </span>
                     </div>
                 <?php endif; ?>
@@ -362,11 +372,13 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                 <td>
                                     <?php
                                     $estado_colors = [
+                                        'BLOQUEADO' => 'text-danger',
                                         'VENCIDO' => 'text-danger',
                                         'PROXIMO_VENCER' => 'text-warning',
                                         'VIGENTE' => 'text-success'
                                     ];
                                     $estado_labels = [
+                                        'BLOQUEADO' => '🚫 Bloqueado',
                                         'VENCIDO' => '✗ Vencido',
                                         'PROXIMO_VENCER' => '⏰ Próx. Vencer',
                                         'VIGENTE' => '✓ Vigente'
@@ -379,9 +391,15 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                 <td><?php echo $lote['proveedor'] ? htmlspecialchars($lote['proveedor'] ?? '') : '-'; ?></td>
                                 <td><?php echo $lote['presentacion'] ? htmlspecialchars($lote['presentacion'] ?? '') : '-'; ?></td>
                                 <td>
-                                    <?php if($lote['estado_lote'] == 'VENCIDO' && tienePermiso('stock.remitos')): ?>
-                                        <!-- El material vencido no se destruye en farmacia: sale con un remito de devolución -->
-                                        <a href="remitos/index.php" class="btn btn-sm btn-danger nowrap" title="Devolver este lote vencido con un remito">🚚 Devolver</a>
+                                    <?php if(tienePermiso('stock.remitos')): ?>
+                                        <?php if($lote['estado_lote'] == 'BLOQUEADO'): ?>
+                                            <a href="bloqueo/index.php?id_lote=<?php echo (int)$lote['id_lote']; ?>" class="btn btn-sm btn-danger nowrap" title="Retiro de las áreas y devolución">🚫 Ver bloqueo</a>
+                                        <?php elseif($lote['estado_lote'] == 'VENCIDO'): ?>
+                                            <!-- El material vencido no se destruye en farmacia: sale con un remito de devolución -->
+                                            <a href="remitos/index.php" class="btn btn-sm btn-danger nowrap" title="Devolver este lote vencido con un remito">🚚 Devolver</a>
+                                        <?php else: ?>
+                                            <a href="bloqueo/index.php?id_lote=<?php echo (int)$lote['id_lote']; ?>" class="btn btn-sm btn-secondary nowrap" title="Bloquear por no conformidad">🚫 Bloquear</a>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 </td>
                             </tr>

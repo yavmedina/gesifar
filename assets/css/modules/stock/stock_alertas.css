@@ -2,16 +2,16 @@
    GESIFAR - ALERTAS DE STOCK
    ============================================ */
 
-/* 3 columnas fijas: 6 tarjetas = 2 filas de 3 (con auto-fit quedaban 5 + 1) */
+/* 4 columnas fijas: 7 tarjetas = una fila de 4 y otra de 3 */
 .alert-stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 15px;
     margin-bottom: 30px;
 }
 
 /* Pantallas angostas: 2 columnas, y en celular 1 */
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
     .alert-stats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 560px) {
@@ -43,6 +43,8 @@
 
 .stat-sin-stock        { border-left-color: #ef4444; }
 .stat-sin-stock h3     { color: #ef4444; }
+.stat-bloqueado        { border-left-color: #7f1d1d; }
+.stat-bloqueado h3     { color: #7f1d1d; }
 .stat-vencido          { border-left-color: #dc2626; }
 .stat-vencido h3       { color: #dc2626; }
 .stat-proximo-vencer   { border-left-color: #a855f7; }
@@ -80,3 +82,6 @@ a.alert-stat-card:hover {
     color: #4b5563;
     font-size: 14px;
 }
+
+/* Badge del listado: lote bloqueado por no conformidad */
+.alert-BLOQUEADO { background: #7f1d1d; color: #fff; }

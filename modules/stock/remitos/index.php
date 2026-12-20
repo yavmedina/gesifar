@@ -18,22 +18,35 @@ $db = $database->getConnection();
 $mensaje = $_GET['msg'] ?? '';
 $error = $_GET['error'] ?? '';
 $estado = (isset($_GET['estado']) && in_array($_GET['estado'], ['borrador', 'emitido', 'confirmado', 'anulado'])) ? $_GET['estado'] : '';
+$tipo = (isset($_GET['tipo']) && in_array($_GET['tipo'], ['vencimiento', 'no_conformidad'])) ? $_GET['tipo'] : '';
+
+$where = [];
+$params = [];
+if($estado) { $where[] = "r.estado = :estado"; $params[':estado'] = $estado; }
+if($tipo)   { $where[] = "r.tipo = :tipo";     $params[':tipo'] = $tipo; }
 
 $sql = "SELECT r.*, p.razon_social AS proveedor,
                (SELECT COUNT(*) FROM remito_devolucion_detalle d WHERE d.id_remito = r.id_remito) AS items,
                (SELECT COALESCE(SUM(d.cantidad), 0) FROM remito_devolucion_detalle d WHERE d.id_remito = r.id_remito) AS unidades
         FROM remito_devolucion r
         JOIN proveedor p ON p.id_proveedor = r.id_proveedor"
-     . ($estado ? " WHERE r.estado = :estado" : "")
+     . ($where ? " WHERE " . implode(' AND ', $where) : "")
      . " ORDER BY FIELD(r.estado, 'borrador', 'emitido', 'confirmado', 'anulado'), r.id_remito DESC";
 $stmt = $db->prepare($sql);
-$stmt->execute($estado ? [':estado' => $estado] : []);
+$stmt->execute($params);
 $remitos = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $proveedores = $db->query("SELECT id_proveedor, razon_social FROM proveedor WHERE activo = 1 ORDER BY razon_social")->fetchAll(PDO::FETCH_ASSOC);
 
-// Cuántos lotes vencidos quedan sin remito (para el aviso de arriba)
-$pendientes = count(lotesVencidosDisponibles($db, 0));
+// Cuántos lotes de cada tipo quedan sin remito (para los avisos de arriba)
+$pendientes = count(lotesDisponiblesRemito($db, 0, 'vencimiento'));
+$pendientes_nc = count(lotesDisponiblesRemito($db, 0, 'no_conformidad'));
+
+// Enlace de filtro conservando el otro filtro
+function urlFiltro($estado, $tipo) {
+    $q = http_build_query(array_filter(['estado' => $estado, 'tipo' => $tipo]));
+    return 'index.php' . ($q ? "?$q" : '');
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -55,7 +68,7 @@ $pendientes = count(lotesVencidosDisponibles($db, 0));
             <div class="flex-between">
                 <div>
                     <h1>🚚 Remitos de Devolución</h1>
-                    <p>Devolución de medicamentos vencidos a droguerías, laboratorios u operadores</p>
+                    <p>Devolución de lotes vencidos o no conformes a droguerías y laboratorios</p>
                 </div>
                 <div>
                     <a href="../index.php" class="btn btn-secondary">← Volver a Stock</a>
@@ -75,16 +88,28 @@ $pendientes = count(lotesVencidosDisponibles($db, 0));
                 💀 Hay <strong><?php echo $pendientes; ?></strong> lote(s) vencido(s) con unidades que todavía no están en ningún remito.
             </div>
         <?php endif; ?>
+        <?php if($pendientes_nc > 0): ?>
+            <div class="warning-box mb-20">
+                🚫 Hay <strong><?php echo $pendientes_nc; ?></strong> lote(s) bloqueado(s) por no conformidad con unidades en farmacia que todavía no están en ningún remito.
+            </div>
+        <?php endif; ?>
 
         <!-- Nuevo remito: se elige el destinatario y se crea el borrador -->
         <form method="POST" action="nuevo.php" class="filters-bar">
             <div class="filter-group">
                 <label>Nuevo remito: destinatario</label>
                 <select name="id_proveedor" required>
-                    <option value="">Seleccione droguería / laboratorio / operador...</option>
+                    <option value="">Seleccione droguería / laboratorio...</option>
                     <?php foreach($proveedores as $p): ?>
                         <option value="<?php echo $p['id_proveedor']; ?>"><?php echo htmlspecialchars($p['razon_social']); ?></option>
                     <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="filter-group maxw-200">
+                <label>Tipo</label>
+                <select name="tipo" required>
+                    <option value="vencimiento">💀 Vencimiento</option>
+                    <option value="no_conformidad">🚫 No conformidad</option>
                 </select>
             </div>
             <div class="filter-group maxw-200">
@@ -94,12 +119,16 @@ $pendientes = count(lotesVencidosDisponibles($db, 0));
         </form>
 
         <div class="filtros-estado mb-20">
-            Ver:
-            <a href="index.php" class="<?php echo $estado == '' ? 'fw-bold' : ''; ?>">Todos</a> ·
+            Estado:
+            <a href="<?php echo urlFiltro('', $tipo); ?>" class="<?php echo $estado == '' ? 'fw-bold' : ''; ?>">Todos</a> ·
             <?php foreach(['borrador', 'emitido', 'confirmado', 'anulado'] as $e): ?>
-                <a href="?estado=<?php echo $e; ?>" class="<?php echo $estado == $e ? 'fw-bold' : ''; ?>"><?php echo estadoRemito($e)['texto']; ?></a>
+                <a href="<?php echo urlFiltro($e, $tipo); ?>" class="<?php echo $estado == $e ? 'fw-bold' : ''; ?>"><?php echo estadoRemito($e)['texto']; ?></a>
                 <?php echo $e != 'anulado' ? '·' : ''; ?>
             <?php endforeach; ?>
+            <br>Tipo:
+            <a href="<?php echo urlFiltro($estado, ''); ?>" class="<?php echo $tipo == '' ? 'fw-bold' : ''; ?>">Todos</a> ·
+            <a href="<?php echo urlFiltro($estado, 'vencimiento'); ?>" class="<?php echo $tipo == 'vencimiento' ? 'fw-bold' : ''; ?>"><?php echo tipoRemito('vencimiento')['texto']; ?></a> ·
+            <a href="<?php echo urlFiltro($estado, 'no_conformidad'); ?>" class="<?php echo $tipo == 'no_conformidad' ? 'fw-bold' : ''; ?>"><?php echo tipoRemito('no_conformidad')['texto']; ?></a>
         </div>
 
         <div class="table-container">
@@ -108,6 +137,7 @@ $pendientes = count(lotesVencidosDisponibles($db, 0));
                     <tr>
                         <th>Número</th>
                         <th>Destinatario</th>
+                        <th>Tipo</th>
                         <th>Ítems</th>
                         <th>Unidades</th>
                         <th>Emisión</th>
@@ -117,12 +147,13 @@ $pendientes = count(lotesVencidosDisponibles($db, 0));
                 </thead>
                 <tbody>
                     <?php if(count($remitos) == 0): ?>
-                        <tr><td colspan="7" class="empty-message">No hay remitos<?php echo $estado ? ' en este estado' : ''; ?></td></tr>
+                        <tr><td colspan="8" class="empty-message">No hay remitos<?php echo ($estado || $tipo) ? ' con estos filtros' : ''; ?></td></tr>
                     <?php endif; ?>
                     <?php foreach($remitos as $r): $est = estadoRemito($r['estado']); ?>
                         <tr>
                             <td class="nowrap"><strong><?php echo numeroRemito($r['punto_venta'], $r['numero']); ?></strong></td>
                             <td><?php echo htmlspecialchars($r['proveedor']); ?></td>
+                            <td class="nowrap"><?php echo tipoRemito($r['tipo'])['texto']; ?></td>
                             <td><?php echo (int)$r['items']; ?></td>
                             <td><?php echo (int)$r['unidades']; ?></td>
                             <td class="nowrap"><?php echo $r['fecha_emision'] ? date('d/m/Y H:i', strtotime($r['fecha_emision'])) : '-'; ?></td>

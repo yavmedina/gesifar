@@ -4,7 +4,8 @@
 // (archivo de funciones, no es una página)
 // ============================================
 // Ciclo de vida de un remito:
-//   borrador   -> se arma: destinatario y lotes vencidos que se devuelven
+//   borrador   -> se arma: destinatario, tipo y lotes que se devuelven
+//                 (Vencimiento: lotes vencidos | No conformidad: lotes bloqueados)
 //   emitido    -> recibe número, se imprime el PDF y los lotes quedan reservados
 //   confirmado -> se subió el remito firmado: recién acá se descuenta el stock
 //   anulado    -> un emitido que no salió; el número queda usado (no se reutiliza)
@@ -26,6 +27,14 @@ function estadoRemito($estado) {
         'anulado'    => ['texto' => '✗ Anulado',     'clase' => 'estado-remito-anulado'],
     ];
     return $estados[$estado] ?? ['texto' => $estado, 'clase' => ''];
+}
+
+function tipoRemito($tipo) {
+    $tipos = [
+        'vencimiento'    => ['texto' => '💀 Vencimiento',    'motivo' => 'DEVOLUCIÓN DE PRODUCTOS VENCIDOS'],
+        'no_conformidad' => ['texto' => '🚫 No conformidad', 'motivo' => 'DEVOLUCIÓN POR NO CONFORMIDAD'],
+    ];
+    return $tipos[$tipo] ?? ['texto' => $tipo, 'motivo' => ''];
 }
 
 function obtenerRemito($db, $id) {
@@ -64,17 +73,25 @@ function sqlReservadoEnOtrosRemitos($alias_lote, $id_remito_actual) {
                 AND rr.id_remito <> $id)";
 }
 
-// Lotes vencidos con unidades disponibles para devolver (descontando lo reservado en otros remitos)
-function lotesVencidosDisponibles($db, $id_remito_actual) {
+// Condición SQL de los lotes que corresponden a cada tipo de remito.
+// Un lote bloqueado va siempre por No conformidad, aunque además esté vencido.
+function sqlCondicionTipo($alias_lote, $tipo) {
+    return $tipo == 'no_conformidad'
+        ? "$alias_lote.bloqueado = 1"
+        : "$alias_lote.bloqueado = 0 AND $alias_lote.fecha_vencimiento < CURDATE()";
+}
+
+// Lotes del tipo del remito con unidades disponibles para devolver (descontando lo reservado en otros remitos)
+function lotesDisponiblesRemito($db, $id_remito_actual, $tipo) {
     $reservado = sqlReservadoEnOtrosRemitos('l', $id_remito_actual);
     $sql = "SELECT * FROM (
-                SELECT l.id_lote, l.lote, l.fecha_vencimiento, l.cantidad_actual,
+                SELECT l.id_lote, l.lote, l.fecha_vencimiento, l.cantidad_actual, l.bloqueo_detalle,
                        m.id_material, m.codigo, m.nombre,
                        l.cantidad_actual - $reservado AS disponible
                 FROM lotes_material l
                 JOIN material m ON m.id_material = l.id_material
                 WHERE l.cantidad_actual > 0
-                  AND l.fecha_vencimiento < CURDATE()
+                  AND " . sqlCondicionTipo('l', $tipo) . "
                   AND l.id_lote NOT IN (SELECT id_lote FROM remito_devolucion_detalle WHERE id_remito = " . (int)$id_remito_actual . ")
             ) x
             WHERE disponible > 0

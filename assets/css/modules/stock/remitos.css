@@ -1,0 +1,71 @@
+/* ============================================
+   GESIFAR - Remitos de devolución
+   ============================================ */
+
+/* Estado del remito (listado y encabezado de la ficha) */
+.estado-remito {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.85em;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.estado-remito-borrador   { background: #eceff1; color: #455a64; }
+.estado-remito-emitido    { background: #fff3cd; color: #856404; }
+.estado-remito-confirmado { background: #d4edda; color: #155724; }
+.estado-remito-anulado    { background: #f8d7da; color: #721c24; text-decoration: line-through; }
+
+/* Filtro por estado del listado */
+.filtros-estado a {
+    text-decoration: none;
+}
+.filtros-estado a:hover {
+    text-decoration: underline;
+}
+
+/* Bloques del formulario del remito */
+.remito-form {
+    margin-bottom: 20px;
+}
+.remito-form .section-title {
+    margin-top: 0;
+}
+.remito-form p {
+    margin-bottom: 15px;
+}
+
+/* Agregar lote: lote | cantidad | botón en una fila */
+.agregar-lote {
+    display: grid;
+    grid-template-columns: 1fr 140px auto;
+    gap: 12px;
+    align-items: end;
+    margin-top: 15px;
+}
+.agregar-lote .form-group {
+    margin-bottom: 0;
+}
+
+/* Fila de total de unidades */
+.fila-total td {
+    background: #f1f4f8;
+    font-weight: 600;
+}
+
+/* Botones de acción al pie */
+.remito-acciones {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+    .agregar-lote {
+        grid-template-columns: 1fr;
+    }
+    .remito-acciones {
+        justify-content: stretch;
+    }
+}

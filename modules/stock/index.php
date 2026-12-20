@@ -189,6 +189,10 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                         <a href="movimientos/egreso.php" class="btn btn-danger">📤 Egreso</a>
                     <?php endif; ?>
                     
+                    <?php if(tienePermiso('stock.remitos')): ?>
+                        <a href="remitos/index.php" class="btn btn-secondary">🚚 Devoluciones</a>
+                    <?php endif; ?>
+                    
                     <a href="alertas.php" class="btn btn-warning">⚠️ Alertas</a>
                     <!-- <a href="abc_analysis.php" class="btn btn-purple">📊 ABC</a> -->
                     <a href="abc_analysis.php" class="btn btn-purple">📊 ABC</a>

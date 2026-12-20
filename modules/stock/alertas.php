@@ -124,7 +124,10 @@ $alertas_mostradas = $filtro
                     <h1>⚠️ Alertas de Stock</h1>
                     <p>Materiales que requieren atención inmediata</p>
                 </div>
-                <div>
+                <div class="flex-gap flex-wrap">
+                    <?php if($stats['vencido'] > 0 && tienePermiso('stock.remitos')): ?>
+                        <a href="remitos/index.php" class="btn btn-danger">🚚 Remitos de Devolución</a>
+                    <?php endif; ?>
                     <a href="index.php" class="btn btn-secondary">← Volver al Stock</a>
                 </div>
             </div>

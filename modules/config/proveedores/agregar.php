@@ -24,15 +24,20 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $email = trim($_POST['email']);
     $contacto = trim($_POST['contacto']);
     
-    if(empty($razon_social) || empty($cuit)) {
+    $gln = preg_replace('/\D/', '', $_POST['gln'] ?? '');
+    
+    if($gln !== '' && strlen($gln) != 13) {
+        $error = "El GLN debe tener 13 dígitos (o dejarse vacío)";
+    } elseif(empty($razon_social) || empty($cuit)) {
         $error = "Complete los campos obligatorios";
     } else {
         try {
-            $query = "INSERT INTO proveedor (razon_social, cuit, direccion, telefono, email, contacto, activo) 
-                      VALUES (:razon_social, :cuit, :direccion, :telefono, :email, :contacto, 1)";
+            $query = "INSERT INTO proveedor (razon_social, cuit, gln, direccion, telefono, email, contacto, activo) 
+                      VALUES (:razon_social, :cuit, :gln, :direccion, :telefono, :email, :contacto, 1)";
             $stmt = $db->prepare($query);
             $stmt->bindParam(':razon_social', $razon_social);
             $stmt->bindParam(':cuit', $cuit);
+            $stmt->bindValue(':gln', $gln !== '' ? $gln : null);
             $stmt->bindParam(':direccion', $direccion);
             $stmt->bindParam(':telefono', $telefono);
             $stmt->bindParam(':email', $email);
@@ -82,6 +87,15 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <div class="form-group">
                         <label>CUIT <span class="required">*</span></label>
                         <input type="text" name="cuit" required placeholder="XX-XXXXXXXX-X">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>GLN</label>
+                        <input type="text" name="gln" maxlength="13" inputmode="numeric" pattern="[0-9]{13}"
+                               title="GLN: 13 dígitos (opcional)" placeholder="13 dígitos (opcional)"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                               value="<?php echo htmlspecialchars($_POST['gln'] ?? ''); ?>">
+                        <small>Código de ubicación para trazabilidad. Lo usa el remito de devolución</small>
                     </div>
                     
                     <div class="form-group">

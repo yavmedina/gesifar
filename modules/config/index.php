@@ -31,6 +31,14 @@ verificarPermiso('admin');
         </div>
         
         <div class="config-grid">
+            <!-- Institución (emisor de los remitos) -->
+            <div class="config-card">
+                <div class="config-icon">🏛️</div>
+                <h3>Datos de la Institución</h3>
+                <p>Razón social, CUIT, domicilio y numeración de los remitos de devolución</p>
+                <a href="institucion/index.php" class="btn btn-primary">Administrar</a>
+            </div>
+            
             <!-- Presentaciones -->
             <div class="config-card">
                 <div class="config-icon">📦</div>

@@ -40,6 +40,8 @@ if(!$material) {
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $nombre = trim($_POST['nombre']);
     $nombre_comercial = trim($_POST['nombre_comercial']);
+    // GTIN opcional: 8, 12, 13 o 14 dígitos
+    $gtin = preg_replace('/\D/', '', $_POST['gtin'] ?? '');
     $principio_activo = trim($_POST['principio_activo']);
     $concentracion = trim($_POST['concentracion']);
 
@@ -60,11 +62,14 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     if(empty($nombre)) {
         $error = "El nombre genérico es obligatorio";
+    } elseif($gtin !== '' && !in_array(strlen($gtin), [8, 12, 13, 14])) {
+        $error = "El GTIN debe tener 8, 12, 13 o 14 dígitos (o dejarse vacío)";
     } else {
         try {
             $query = "UPDATE material SET
                 nombre = :nombre,
                 nombre_comercial = :nombre_comercial,
+                gtin = :gtin,
                 principio_activo = :principio_activo,
                 concentracion = :concentracion,
                 id_forma_farmaceutica = :id_forma_farmaceutica,
@@ -80,6 +85,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $stmt = $db->prepare($query);
             $stmt->bindParam(':nombre', $nombre);
             $stmt->bindParam(':nombre_comercial', $nombre_comercial);
+            $stmt->bindValue(':gtin', $gtin !== '' ? $gtin : null);
             $stmt->bindParam(':principio_activo', $principio_activo);
             $stmt->bindParam(':concentracion', $concentracion);
             $stmt->bindValue(':id_forma_farmaceutica', $id_forma_farmaceutica, $id_forma_farmaceutica === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
@@ -105,6 +111,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $material = array_merge($material, [
         'nombre' => $nombre,
         'nombre_comercial' => $nombre_comercial,
+        'gtin' => $gtin,
         'principio_activo' => $principio_activo,
         'concentracion' => $concentracion,
         'id_forma_farmaceutica' => $id_forma_farmaceutica,
@@ -177,6 +184,17 @@ $presentaciones_asignadas = $stmt_pres->fetchAll(PDO::FETCH_COLUMN);
                     <div class="form-group">
                         <label>Nombre Comercial</label>
                         <input type="text" name="nombre_comercial" value="<?php echo htmlspecialchars($material['nombre_comercial'] ?? ''); ?>">
+                    </div>
+                </div>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>GTIN / Código de barras</label>
+                        <input type="text" name="gtin" maxlength="14" inputmode="numeric" pattern="[0-9]{8}|[0-9]{12,14}"
+                               title="GTIN: 8, 12, 13 o 14 dígitos (opcional)" placeholder="Ej: 7791234567890 (opcional)"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                               value="<?php echo htmlspecialchars($material['gtin'] ?? ''); ?>">
+                        <small>Lo usa el remito de devolución</small>
                     </div>
                 </div>
 

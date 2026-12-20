@@ -379,9 +379,9 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                                 <td><?php echo $lote['proveedor'] ? htmlspecialchars($lote['proveedor'] ?? '') : '-'; ?></td>
                                 <td><?php echo $lote['presentacion'] ? htmlspecialchars($lote['presentacion'] ?? '') : '-'; ?></td>
                                 <td>
-                                    <?php if($lote['estado_lote'] == 'VENCIDO' && tienePermiso('stock.ajuste')): ?>
-                                        <a href="movimientos/baja_vencimiento.php?id_lote=<?php echo (int)$lote['id_lote']; ?>"
-                                           class="btn btn-sm btn-danger nowrap" title="Registrar el retiro de este lote vencido">💀 Dar de baja</a>
+                                    <?php if($lote['estado_lote'] == 'VENCIDO' && tienePermiso('stock.remitos')): ?>
+                                        <!-- El material vencido no se destruye en farmacia: sale con un remito de devolución -->
+                                        <a href="remitos/index.php" class="btn btn-sm btn-danger nowrap" title="Devolver este lote vencido con un remito">🚚 Devolver</a>
                                     <?php endif; ?>
                                 </td>
                             </tr>

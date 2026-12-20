@@ -22,6 +22,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Obtener datos
     $nombre = trim($_POST['nombre']);
     $nombre_comercial = trim($_POST['nombre_comercial']);
+    // GTIN opcional: 8, 12, 13 o 14 dígitos
+    $gtin = preg_replace('/\D/', '', $_POST['gtin'] ?? '');
     $principio_activo = trim($_POST['principio_activo']);
     $concentracion = trim($_POST['concentracion']);
     $tipo = $_POST['tipo']; // medicamento o insumo
@@ -40,6 +42,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Validar
     if(empty($nombre) || empty($tipo) || empty($id_presentacion)) {
         $error = "Complete todos los campos obligatorios (nombre, tipo, presentación)";
+    } elseif($gtin !== '' && !in_array(strlen($gtin), [8, 12, 13, 14])) {
+        $error = "El GTIN debe tener 8, 12, 13 o 14 dígitos (o dejarse vacío)";
     } else {
         try {
             // Generar código automático según tipo
@@ -63,13 +67,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $db->beginTransaction();
             
             $query = "INSERT INTO material (
-                codigo, nombre, nombre_comercial, principio_activo, concentracion,
+                codigo, gtin, nombre, nombre_comercial, principio_activo, concentracion,
                 stock_actual, stock_minimo, stock_maximo, punto_pedido,
                 clasificacion_abc, requiere_receta, psicofarmacos, controlado,
                 tipo, id_forma_farmaceutica,
                 activo
             ) VALUES (
-                :codigo, :nombre, :nombre_comercial, :principio_activo, :concentracion,
+                :codigo, :gtin, :nombre, :nombre_comercial, :principio_activo, :concentracion,
                 0, :stock_minimo, :stock_maximo, :punto_pedido,
                 :clasificacion_abc, :requiere_receta, :psicofarmacos, :controlado,
                 :tipo, :id_forma_farmaceutica,
@@ -80,6 +84,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $stmt->bindParam(':codigo', $codigo);
             $stmt->bindParam(':nombre', $nombre);
             $stmt->bindParam(':nombre_comercial', $nombre_comercial);
+            $stmt->bindValue(':gtin', $gtin !== '' ? $gtin : null);
             $stmt->bindParam(':principio_activo', $principio_activo);
             $stmt->bindParam(':concentracion', $concentracion);
             $stmt->bindParam(':stock_minimo', $stock_minimo);
@@ -193,6 +198,17 @@ $presentaciones = $db->query("SELECT * FROM presentaciones WHERE activo = 1 ORDE
                     <div class="form-group">
                         <label>Nombre Comercial</label>
                         <input type="text" name="nombre_comercial" placeholder="Ej: Tylenol">
+                    </div>
+                </div>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>GTIN / Código de barras</label>
+                        <input type="text" name="gtin" maxlength="14" inputmode="numeric" pattern="[0-9]{8}|[0-9]{12,14}"
+                               title="GTIN: 8, 12, 13 o 14 dígitos (opcional)" placeholder="Ej: 7791234567890 (opcional)"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                               value="<?php echo htmlspecialchars($_POST['gtin'] ?? ''); ?>">
+                        <small>Lo usa el remito de devolución</small>
                     </div>
                 </div>
                 

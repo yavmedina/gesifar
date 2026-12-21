@@ -356,7 +356,7 @@ $stats = $db->query($query_stats)->fetch(PDO::FETCH_ASSOC);
                                         <a href="ver.php?id=<?php echo $material['id_material']; ?>" class="btn btn-sm btn-info" title="Ver">👁️</a>
                                         
                                         <?php if(tienePermiso('stock.ajuste_individual')): ?>
-                                            <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-sm btn-success" title="Ajuste Individual">🔧</a>
+                                            <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-sm btn-success" title="Arqueo">🔧</a>
                                         <?php endif; ?>
                                         
                                         <?php if(tienePermiso('stock.editar')): ?>

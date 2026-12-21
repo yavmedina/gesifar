@@ -1,0 +1,16 @@
+/* ============================================
+   GESIFAR - Arqueo de stock por lote
+   ============================================ */
+
+/* Mismo aspecto que los campos de .form-group, pero angosto (va en la tabla) */
+.tabla-arqueo .input-contado {
+    width: 110px;
+    padding: 8px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+.tabla-arqueo .input-contado:focus {
+    outline: none;
+    border-color: #2563eb;
+}

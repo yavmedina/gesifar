@@ -10,12 +10,20 @@ require_once '../../../includes/permisos.php';
 verificarPermiso('stock.egreso');
 
 require_once '../../../config/database.php';
+require_once '../../../includes/stock.php';
 
 $database = new Database();
 $db = $database->getConnection();
 
 $error = '';
 $mensaje = '';
+
+// Cancelar: se limpia ANTES de mostrar nada (header() no funciona después de enviar HTML)
+if(isset($_GET['limpiar'])) {
+    unset($_SESSION['egreso_temp'], $_SESSION['area_destino'], $_SESSION['observaciones']);
+    header("Location: egreso.php");
+    exit();
+}
 
 // Guardar área de destino
 if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['accion'] == 'set_area') {
@@ -39,8 +47,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
     $tipo = $_POST['tipo'];
     
     if($id_material > 0 && $id_presentacion_material > 0 && $cantidad > 0) {
-        // Obtener info del material y presentación
-        $query = "SELECT m.*, p.descripcion as presentacion_desc
+        // Obtener info del material y presentación, con el stock UTILIZABLE (sin vencidos ni bloqueados)
+        $query = "SELECT m.*, p.descripcion as presentacion_desc, " . sqlStockUtilizable('m') . " AS stock_utilizable
                   FROM material m
                   JOIN presentacion_material pm ON m.id_material = pm.id_material
                   JOIN presentaciones p ON pm.id_presentacion = p.id_presentacion
@@ -52,8 +60,17 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
         $info = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if($info) {
-            if($cantidad > $info['stock_actual']) {
-                $error = "Stock insuficiente. Disponible: " . $info['stock_actual'];
+            // Lo que ya está en la lista de este egreso para el mismo material también cuenta
+            $ya_agregado = 0;
+            foreach(array_merge($items_temp['medicamentos'], $items_temp['insumos']) as $it) {
+                if($it['id_material'] == $id_material) $ya_agregado += $it['cantidad'];
+            }
+            $disponible = (int)$info['stock_utilizable'] - $ya_agregado;
+            
+            if($cantidad > $disponible) {
+                $error = "Stock insuficiente de " . $info['nombre'] . ". Utilizable: " . max(0, $disponible)
+                       . ($ya_agregado > 0 ? " (ya hay $ya_agregado en la lista)" : "")
+                       . ". Las unidades vencidas o bloqueadas no se entregan";
             } else {
                 $item = [
                     'id_material' => $id_material,
@@ -62,7 +79,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
                     'codigo' => $info['codigo'],
                     'presentacion' => $info['presentacion_desc'],
                     'cantidad' => $cantidad,
-                    'stock_disponible' => $info['stock_actual']
+                    'stock_disponible' => $info['stock_utilizable']
                 ];
                 
                 $items_temp[$tipo][] = $item;
@@ -90,8 +107,8 @@ if(isset($_GET['eliminar'])) {
 
 // Procesar egreso final
 if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['accion'] == 'finalizar') {
-    $id_area_destino = $_SESSION['area_destino'];
-    $observaciones = $_SESSION['observaciones'];
+    $id_area_destino = (int)($_SESSION['area_destino'] ?? 0);
+    $observaciones = $_SESSION['observaciones'] ?? '';
     
     $todos_items = array_merge($items_temp['medicamentos'], $items_temp['insumos']);
     
@@ -144,35 +161,68 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
                 $stmt_det->bindParam(':cantidad', $item['cantidad']);
                 $stmt_det->execute();
                 
-                // Obtener stock actual
-                $query_stock = "SELECT stock_actual FROM material WHERE id_material = :id";
-                $stmt_stock = $db->prepare($query_stock);
-                $stmt_stock->bindParam(':id', $item['id_material']);
-                $stmt_stock->execute();
-                $stock_actual = $stmt_stock->fetchColumn();
+                // Stock actual bloqueado hasta el commit, y unidades que no se pueden entregar
+                $stmt_stock = $db->prepare("SELECT stock_actual, " . sqlUnidadesVencidas('m') . " AS vencidas,
+                                                   " . sqlUnidadesBloqueadas('m') . " AS bloqueadas
+                                            FROM material m WHERE m.id_material = :id FOR UPDATE");
+                $stmt_stock->execute([':id' => $item['id_material']]);
+                $fila_stock = $stmt_stock->fetch(PDO::FETCH_ASSOC);
+                $stock = (int)$fila_stock['stock_actual'];
+                $utilizable = max(0, $stock - (int)$fila_stock['vencidas'] - (int)$fila_stock['bloqueadas']);
                 
-                $stock_anterior = $stock_actual;
-                $stock_posterior = $stock_actual - $item['cantidad'];
+                // Se vuelve a validar: el stock pudo cambiar desde que se agregó a la lista
+                if($utilizable < $item['cantidad']) {
+                    throw new RuntimeException("Stock insuficiente de " . $item['nombre'] . ": hay $utilizable utilizables y se necesitan " . $item['cantidad']);
+                }
                 
-                // Registrar en movimiento_stock (el trigger actualiza el stock)
-                $query_mov = "INSERT INTO movimiento_stock (
-                    id_material, tipo_movimiento, cantidad, stock_anterior, stock_posterior,
-                    fecha, hora, motivo, id_personal
-                ) VALUES (
-                    :material, 'egreso', :cant, :stock_ant, :stock_post,
-                    CURDATE(), CURTIME(), :motivo, :usuario
-                )";
+                // Lotes FIFO, SIN los vencidos ni los bloqueados (mismo criterio que Entregar solicitud)
+                $stmt_lotes = $db->prepare("SELECT id_lote, lote, cantidad_actual FROM lotes_material
+                                            WHERE id_material = :material AND cantidad_actual > 0 AND bloqueado = 0
+                                              AND (fecha_vencimiento IS NULL OR fecha_vencimiento >= CURDATE())
+                                            ORDER BY fecha_vencimiento ASC, id_lote ASC
+                                            FOR UPDATE");
+                $stmt_lotes->execute([':material' => $item['id_material']]);
                 
-                $stmt_mov = $db->prepare($query_mov);
-                $motivo = "Egreso $codigo a área";
-                $id_personal = $_SESSION['username'];
-                $stmt_mov->bindParam(':material', $item['id_material']);
-                $stmt_mov->bindParam(':cant', $item['cantidad']);
-                $stmt_mov->bindParam(':stock_ant', $stock_anterior);
-                $stmt_mov->bindParam(':stock_post', $stock_posterior);
-                $stmt_mov->bindParam(':motivo', $motivo);
-                $stmt_mov->bindParam(':usuario', $id_personal);
-                $stmt_mov->execute();
+                $porciones = [];
+                $restante = (int)$item['cantidad'];
+                foreach($stmt_lotes->fetchAll(PDO::FETCH_ASSOC) as $lote) {
+                    if($restante <= 0) break;
+                    $cant_lote = min($restante, (int)$lote['cantidad_actual']);
+                    $porciones[] = ['id_lote' => $lote['id_lote'], 'lote' => $lote['lote'], 'cant' => $cant_lote];
+                    $restante -= $cant_lote;
+                }
+                if($restante > 0) {
+                    // El stock alcanza pero los lotes no lo cubren (stock cargado sin lote): sale sin lote asignado
+                    $porciones[] = ['id_lote' => null, 'lote' => null, 'cant' => $restante];
+                }
+                
+                // Un movimiento por lote, con el área: así se sabe dónde quedó cada lote (para un retiro)
+                // El trigger de movimiento_stock actualiza material.stock_actual con stock_posterior
+                $stmt_upd_lote = $db->prepare("UPDATE lotes_material SET cantidad_actual = cantidad_actual - :cant WHERE id_lote = :lote");
+                $stmt_mov = $db->prepare("INSERT INTO movimiento_stock (
+                        id_material, tipo_movimiento, cantidad, stock_anterior, stock_posterior,
+                        fecha, hora, lote, id_lote, motivo, id_personal, id_area
+                    ) VALUES (
+                        :material, 'egreso', :cant, :ant, :post,
+                        CURDATE(), CURTIME(), :lote, :id_lote, :motivo, :usuario, :area
+                    )");
+                foreach($porciones as $por) {
+                    if($por['id_lote'] !== null) {
+                        $stmt_upd_lote->execute([':cant' => $por['cant'], ':lote' => $por['id_lote']]);
+                    }
+                    $stmt_mov->execute([
+                        ':material' => $item['id_material'],
+                        ':cant' => $por['cant'],
+                        ':ant' => $stock,
+                        ':post' => $stock - $por['cant'],
+                        ':lote' => $por['lote'],
+                        ':id_lote' => $por['id_lote'],
+                        ':motivo' => "Egreso $codigo a área" . ($por['lote'] ? " - Lote " . $por['lote'] : ""),
+                        ':usuario' => $usuario,
+                        ':area' => $id_area_destino
+                    ]);
+                    $stock -= $por['cant'];
+                }
                 
                 // Actualizar stock del área
                 $query_area = "INSERT INTO stock_area (id_material, id_area, cantidad) 
@@ -193,12 +243,17 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
             unset($_SESSION['area_destino']);
             unset($_SESSION['observaciones']);
             
-            header("Location: ../../stock/index.php?msg=Egreso $codigo registrado correctamente");
+            header("Location: ../../stock/index.php?msg=" . urlencode("Egreso $codigo registrado correctamente"));
             exit();
             
         } catch(PDOException $e) {
-            $db->rollBack();
-            $error = "Error: " . $e->getMessage();
+            // Va primero: PDOException hereda de RuntimeException
+            if($db->inTransaction()) $db->rollBack();
+            error_log("GESIFAR egreso manual: " . $e->getMessage());
+            $error = "No se pudo registrar el egreso. Intente nuevamente y, si el problema sigue, avise al administrador";
+        } catch(RuntimeException $e) {
+            if($db->inTransaction()) $db->rollBack();
+            $error = $e->getMessage();
         }
     }
 }
@@ -206,12 +261,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
 // Obtener áreas activas
 $areas = $db->query("SELECT * FROM area WHERE activo = 1 ORDER BY descripcion")->fetchAll(PDO::FETCH_ASSOC);
 
-// Obtener materiales con stock disponible
-$medicamentos = $db->query("SELECT * FROM material WHERE tipo = 'medicamento' AND activo = 1 AND stock_actual > 0 ORDER BY nombre")->fetchAll(PDO::FETCH_ASSOC);
-$insumos = $db->query("SELECT * FROM material WHERE tipo = 'insumo' AND activo = 1 AND stock_actual > 0 ORDER BY nombre")->fetchAll(PDO::FETCH_ASSOC);
+// Obtener materiales con stock UTILIZABLE (los que solo tienen vencidos o bloqueados no se ofrecen)
+$utilizable = sqlStockUtilizable('m');
+$medicamentos = $db->query("SELECT m.* FROM material m WHERE m.tipo = 'medicamento' AND m.activo = 1 AND $utilizable > 0 ORDER BY m.nombre")->fetchAll(PDO::FETCH_ASSOC);
+$insumos = $db->query("SELECT m.* FROM material m WHERE m.tipo = 'insumo' AND m.activo = 1 AND $utilizable > 0 ORDER BY m.nombre")->fetchAll(PDO::FETCH_ASSOC);
 
-// Obtener TODAS las presentaciones de materiales (para el JS)
-$query_pres = "SELECT pm.*, p.descripcion, m.id_material as material_id, m.stock_actual
+// Obtener TODAS las presentaciones de materiales (para el JS); stock_actual = utilizable
+$query_pres = "SELECT pm.*, p.descripcion, m.id_material as material_id, $utilizable AS stock_actual
                FROM presentacion_material pm
                JOIN presentaciones p ON pm.id_presentacion = p.id_presentacion
                JOIN material m ON pm.id_material = m.id_material
@@ -261,7 +317,7 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                     });
                     
                     // Mostrar stock del material
-                    stockSpan.textContent = 'Stock disponible: ' + presMaterial[0].stock_actual;
+                    stockSpan.textContent = 'Stock utilizable: ' + presMaterial[0].stock_actual;
                 } else {
                     presSelect.innerHTML = '<option value="">Sin presentaciones registradas</option>';
                 }
@@ -290,11 +346,11 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
         </div>
         
         <?php if($error): ?>
-            <div class="alert alert-error"><?php echo $error; ?></div>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
         
         <?php if($mensaje): ?>
-            <div class="alert alert-success"><?php echo $mensaje; ?></div>
+            <div class="alert alert-success"><?php echo htmlspecialchars($mensaje); ?></div>
         <?php endif; ?>
         
         <!-- Área de destino -->
@@ -503,16 +559,6 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                     </div>
                 </form>
             </div>
-        <?php endif; ?>
-        
-        <?php if(isset($_GET['limpiar'])): ?>
-            <?php 
-            unset($_SESSION['egreso_temp']); 
-            unset($_SESSION['area_destino']);
-            unset($_SESSION['observaciones']);
-            header("Location: egreso.php"); 
-            exit(); 
-            ?>
         <?php endif; ?>
         
         <div class="mt-20">

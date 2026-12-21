@@ -220,7 +220,9 @@ $alertas_mostradas = $filtro
                                 <td>
                                     <div class="actions">
                                         <a href="ver.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-info" title="Ver">👁️</a>
-                                        <a href="movimientos/ajuste_individual.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-success" title="Movimiento">📝</a>
+                                        <?php if(tienePermiso('stock.ajuste_individual')): ?>
+                                            <a href="movimientos/ajuste_individual.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-success" title="Arqueo">🔧</a>
+                                        <?php endif; ?>
                                         <?php if(tienePermiso('stock.editar')): ?>
                                             <a href="alta/editar.php?id=<?php echo $mat['id_material']; ?>" class="btn btn-sm btn-warning" title="Editar">✏️</a>
                                         <?php endif; ?>

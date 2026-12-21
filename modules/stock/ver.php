@@ -158,7 +158,7 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                 </div>
                 <div class="flex-gap">
                     <?php if(tienePermiso('stock.ajuste_individual')): ?>
-                        <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-success">🔧 Ajuste</a>
+                        <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-success">🔧 Arqueo</a>
                     <?php endif; ?>
 
                     <?php if(tienePermiso('stock.editar')): ?>
@@ -492,7 +492,9 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
 
         <!-- Acciones -->
         <div class="actions-bar">
-            <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-success">📝 Registrar Movimiento</a>
+            <?php if(tienePermiso('stock.ajuste_individual')): ?>
+                <a href="movimientos/ajuste_individual.php?id=<?php echo $material['id_material']; ?>" class="btn btn-success">🔧 Arqueo de stock</a>
+            <?php endif; ?>
             <a href="alta/editar.php?id=<?php echo $material['id_material']; ?>" class="btn btn-warning">✏️ Editar Material</a>
             <a href="alta/eliminar.php?id=<?php echo $material['id_material']; ?>" class="btn btn-danger" onclick="return confirm('¿Está seguro de eliminar este material?')">🗑️ Eliminar</a>
             <div class="flex-gap">

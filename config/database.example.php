@@ -24,7 +24,11 @@ class Database {
             );
             $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         } catch(PDOException $e) {
-            echo "Error de conexión: " . $e->getMessage();
+            // El detalle (usuario, host, motivo) va al log del servidor, nunca a la pantalla
+            error_log("GESIFAR - Error de conexión a la base: " . $e->getMessage());
+            http_response_code(503);
+            echo "El sistema no está disponible en este momento. Intente nuevamente en unos minutos o avise al administrador.";
+            exit();   // sin conexión no tiene sentido seguir: evita el 'Call to a member function ... on null'
         }
         
         return $this->conn;

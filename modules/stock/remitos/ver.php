@@ -27,7 +27,7 @@ if($remito['estado'] == 'borrador') {
     exit();
 }
 
-$error = '';
+$error = $_GET['error'] ?? '';
 $mensaje = $_GET['msg'] ?? '';
 $numero = numeroRemito($remito['punto_venta'], $remito['numero']);
 
@@ -229,9 +229,9 @@ $est = estadoRemito($remito['estado']);
         </div>
 
         <div class="remito-acciones mb-20">
-            <a href="pdf.php?id=<?php echo $id; ?>" class="btn btn-primary">📄 Descargar PDF</a>
+            <a target="_blank" rel="noopener" href="pdf.php?id=<?php echo $id; ?>" class="btn btn-primary">📄 Descargar PDF</a>
             <?php if($remito['estado'] == 'confirmado' && $remito['archivo_firmado']): ?>
-                <a href="archivo.php?id=<?php echo $id; ?>" class="btn btn-success">✍️ Ver remito firmado</a>
+                <a target="_blank" rel="noopener" href="archivo.php?id=<?php echo $id; ?>" class="btn btn-success">✍️ Ver remito firmado</a>
             <?php endif; ?>
         </div>
 

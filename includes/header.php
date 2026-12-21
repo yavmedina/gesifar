@@ -27,10 +27,6 @@ require_once __DIR__ . '/permisos.php';
                     <a href="/gesifar/modules/profesionales/">Solicitantes</a>
                 <?php endif; ?>
                             
-                <?php if(tienePermiso('compras.ver')): ?>
-                    <a href="/gesifar/modules/compras/">Compras</a>
-                <?php endif; ?>
-                            
                 <?php if(tienePermiso('reposiciones.ver')): ?>
                     <a href="/gesifar/modules/reposiciones/">Reposiciones</a>
                 <?php endif; ?>
@@ -46,6 +42,10 @@ require_once __DIR__ . '/permisos.php';
                     
                 <?php if(tienePermiso('config.ver')): ?>
                     <a href="/gesifar/modules/config/">⚙️ Configuración</a>
+                <?php endif; ?>
+                
+                <?php if(tienePermiso('compras.ver')): ?>
+                    <a href="/gesifar/modules/compras/">🛒 Compras</a>
                 <?php endif; ?>
             </div>
         </nav>

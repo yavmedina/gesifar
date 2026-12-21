@@ -11,6 +11,7 @@ verificarPermiso('stock.remitos');
 
 require_once '../../../config/database.php';
 require_once '_comun.php';
+require_once '_pdf.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -178,6 +179,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
 
             $db->prepare("UPDATE institucion SET remito_proximo_numero = remito_proximo_numero + 1 WHERE id = 1")->execute();
+
+            // El PDF se genera y se guarda AHORA, con los datos de este momento: es el documento original
+            guardarPdfsRemito($db, $id);
             $db->commit();
 
             header("Location: ver.php?id=$id&msg=" . urlencode("Remito " . numeroRemito($inst['remito_punto_venta'], $numero) . " emitido. Descargue el PDF, imprímalo y hágalo firmar"));
@@ -271,8 +275,8 @@ $total_unidades = array_sum(array_column($items, 'cantidad'));
                 </div>
 
                 <div class="form-group">
-                    <label>Observaciones</label>
-                    <textarea name="observaciones" rows="2" maxlength="500"><?php echo htmlspecialchars($remito['observaciones'] ?? ''); ?></textarea>
+                    <label>Observaciones (detallar tamaño de la caja)</label>
+                    <textarea name="observaciones" rows="2" maxlength="500" placeholder="Ej: 2 cajas de 40 x 30 x 25 cm"><?php echo htmlspecialchars($remito['observaciones'] ?? ''); ?></textarea>
                 </div>
 
                 <button type="submit" name="accion" value="guardar_datos" class="btn btn-secondary">💾 Guardar datos</button>

@@ -164,7 +164,7 @@ function urlFiltro($estado, $tipo) {
                                         <a href="editar.php?id=<?php echo $r['id_remito']; ?>" class="btn btn-sm btn-warning" title="Seguir armando">✏️</a>
                                     <?php else: ?>
                                         <a href="ver.php?id=<?php echo $r['id_remito']; ?>" class="btn btn-sm btn-info" title="Ver">👁️</a>
-                                        <a href="pdf.php?id=<?php echo $r['id_remito']; ?>" class="btn btn-sm btn-secondary" title="Descargar PDF">📄</a>
+                                        <a target="_blank" rel="noopener" href="pdf.php?id=<?php echo $r['id_remito']; ?>" class="btn btn-sm btn-secondary" title="Descargar PDF">📄</a>
                                     <?php endif; ?>
                                 </div>
                             </td>

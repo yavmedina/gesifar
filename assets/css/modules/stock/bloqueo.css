@@ -21,18 +21,28 @@
     font-weight: 600;
 }
 
-/* Acciones por área: aviso, devolución y cierre, una debajo de otra */
+/* Acciones por área: aviso, recepción y cierre, alineadas en dos columnas del mismo ancho */
 .accion-area {
-    display: flex;
+    display: grid;
+    grid-template-columns: 150px 115px;
     gap: 6px;
-    align-items: center;
     margin-bottom: 6px;
 }
-.accion-area input[type="text"] {
-    width: 160px;
+.accion-area input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
 }
-.accion-area input[type="number"] {
-    width: 90px;
+.accion-area .btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+}
+/* Cerrar ocupa el ancho de las dos columnas */
+.accion-area-cerrar .btn {
+    grid-column: 1 / -1;
 }
 .aviso-celda {
     min-width: 170px;
@@ -43,4 +53,18 @@
     gap: 10px;
     justify-content: flex-end;
     flex-wrap: wrap;
+}
+
+/* Armar remito: botón y, debajo, por qué está deshabilitado */
+.remito-armar {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+.remito-armar .btn:disabled {
+    background: #9ca3af;
+    border-color: #9ca3af;
+    cursor: not-allowed;
+    opacity: 0.8;
 }

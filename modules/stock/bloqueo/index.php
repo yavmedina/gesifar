@@ -55,6 +55,25 @@ function trazabilidadAreas($db, $id_lote) {
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+// Remito en borrador o emitido que ya incluye este lote (no se arma otro)
+function remitoActivo($db, $id_lote) {
+    $stmt = $db->prepare("SELECT r.id_remito, r.estado, r.punto_venta, r.numero
+                          FROM remito_devolucion r
+                          JOIN remito_devolucion_detalle d ON d.id_remito = r.id_remito
+                          WHERE d.id_lote = :id AND r.estado IN ('borrador', 'emitido')
+                          LIMIT 1");
+    $stmt->execute([':id' => $id_lote]);
+    return $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+// Áreas con el retiro todavía abierto (sin cerrar)
+function retirosAbiertos($db, $id_lote) {
+    $stmt = $db->prepare("SELECT a.descripcion FROM lote_retiro_area r JOIN area a ON a.id_area = r.id_area
+                          WHERE r.id_lote = :id AND r.cerrado = 0 ORDER BY a.descripcion");
+    $stmt->execute([':id' => $id_lote]);
+    return $stmt->fetchAll(PDO::FETCH_COLUMN);
+}
+
 $lote = obtenerLote($db, $id_lote);
 if(!$lote) {
     header("Location: ../index.php?error=" . urlencode("Lote no encontrado"));
@@ -133,6 +152,43 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $db->commit();
 
             header("Location: $volver&msg=" . urlencode("Lote " . $lote['lote'] . " desbloqueado: vuelve a estar disponible"));
+            exit();
+        }
+
+        // ---------- Armar el remito de devolución de este lote (cuando todas las áreas están cerradas) ----------
+        if($accion == 'armar_remito') {
+            if(!$lote['bloqueado'] || $lote['cantidad_actual'] <= 0) {
+                throw new RuntimeException("El lote no está bloqueado o no tiene unidades en farmacia");
+            }
+            $abiertas = retirosAbiertos($db, $id_lote);
+            if($abiertas) {
+                throw new RuntimeException("Primero cierre el retiro de: " . implode(', ', $abiertas));
+            }
+            if(remitoActivo($db, $id_lote)) {
+                throw new RuntimeException("El lote ya está en un remito en borrador o emitido");
+            }
+
+            // Destinatario: el proveedor del lote (se puede cambiar en el borrador)
+            $stmt = $db->prepare("SELECT id_proveedor FROM proveedor WHERE id_proveedor = :id AND activo = 1");
+            $stmt->execute([':id' => (int)$lote['id_proveedor']]);
+            $id_prov = $stmt->fetchColumn()
+                    ?: $db->query("SELECT id_proveedor FROM proveedor WHERE activo = 1 ORDER BY razon_social LIMIT 1")->fetchColumn();
+            if(!$id_prov) {
+                throw new RuntimeException("No hay proveedores activos para usar como destinatario");
+            }
+            $pv = (int)$db->query("SELECT remito_punto_venta FROM institucion WHERE id = 1")->fetchColumn();
+
+            $db->beginTransaction();
+            $db->prepare("INSERT INTO remito_devolucion (punto_venta, id_proveedor, estado, tipo, usuario_creacion)
+                          VALUES (:pv, :prov, 'borrador', 'no_conformidad', :usuario)")
+               ->execute([':pv' => $pv ?: 1, ':prov' => $id_prov, ':usuario' => $usuario]);
+            $id_remito = $db->lastInsertId();
+            $db->prepare("INSERT INTO remito_devolucion_detalle (id_remito, id_lote, id_material, cantidad)
+                          VALUES (:remito, :lote, :material, :cant)")
+               ->execute([':remito' => $id_remito, ':lote' => $id_lote, ':material' => $lote['id_material'], ':cant' => (int)$lote['cantidad_actual']]);
+            $db->commit();
+
+            header("Location: ../remitos/editar.php?id=$id_remito&msg=" . urlencode("Remito armado con las " . (int)$lote['cantidad_actual'] . " unidades del lote " . $lote['lote'] . ". Revise los datos del traslado y emítalo"));
             exit();
         }
 
@@ -244,6 +300,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 $areas = trazabilidadAreas($db, $id_lote);
+$abiertas = retirosAbiertos($db, $id_lote);
+$remito_activo = remitoActivo($db, $id_lote);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -324,7 +382,7 @@ $areas = trazabilidadAreas($db, $id_lote);
                 <div class="table-container">
                     <table>
                         <thead>
-                            <tr><th>Área</th><th>Entregado</th><th>Devuelto</th><th>Pendiente</th><th>Aviso</th><th>Acciones</th></tr>
+                            <tr><th>Área</th><th>Entregado</th><th>Recibido</th><th>Pendiente</th><th>Aviso</th><th>Acciones</th></tr>
                         </thead>
                         <tbody>
                             <?php foreach($areas as $a):
@@ -365,9 +423,9 @@ $areas = trazabilidadAreas($db, $id_lote);
                                             <form method="POST" class="accion-area">
                                                 <input type="hidden" name="id_area" value="<?php echo $a['id_area']; ?>">
                                                 <input type="number" name="cantidad" required min="1" max="<?php echo $pendiente; ?>" step="1" placeholder="Unidades">
-                                                <button type="submit" name="accion" value="devolucion" class="btn btn-sm btn-primary">↩️ Devolvieron</button>
+                                                <button type="submit" name="accion" value="devolucion" class="btn btn-sm btn-primary">📥 Recibidas</button>
                                             </form>
-                                            <form method="POST" class="accion-area" onsubmit="return confirm('Las <?php echo $pendiente; ?> unidades que no volvieron quedan como consumidas. ¿Cerrar?')">
+                                            <form method="POST" class="accion-area accion-area-cerrar" onsubmit="return confirm('Las <?php echo $pendiente; ?> unidades que no volvieron quedan como consumidas. ¿Cerrar?')">
                                                 <input type="hidden" name="id_area" value="<?php echo $a['id_area']; ?>">
                                                 <button type="submit" name="accion" value="cerrar" class="btn btn-sm btn-success">✓ Cerrar (resto consumido)</button>
                                             </form>
@@ -383,9 +441,21 @@ $areas = trazabilidadAreas($db, $id_lote);
         </div>
 
         <?php if($lote['bloqueado']): ?>
+            <!-- El remito se arma desde acá, cuando ya no queda ninguna área por recuperar -->
             <div class="remito-acciones mb-20">
-                <?php if($lote['cantidad_actual'] > 0): ?>
-                    <a href="../remitos/index.php" class="btn btn-primary">🚚 Armar remito de devolución (No conformidad)</a>
+                <?php if($remito_activo): ?>
+                    <a href="../remitos/<?php echo $remito_activo['estado'] == 'borrador' ? 'editar' : 'ver'; ?>.php?id=<?php echo $remito_activo['id_remito']; ?>" class="btn btn-primary">
+                        🚚 Ver remito <?php echo $remito_activo['numero'] ? sprintf('%04d-%08d', $remito_activo['punto_venta'], $remito_activo['numero']) : '(borrador)'; ?>
+                    </a>
+                <?php elseif($lote['cantidad_actual'] > 0): ?>
+                    <form method="POST" class="remito-armar">
+                        <button type="submit" name="accion" value="armar_remito" class="btn btn-primary" <?php echo $abiertas ? 'disabled' : ''; ?>>
+                            🚚 Armar remito de devolución (<?php echo (int)$lote['cantidad_actual']; ?> unidades)
+                        </button>
+                        <?php if($abiertas): ?>
+                            <small class="text-muted">Se habilita al cerrar el retiro de: <?php echo htmlspecialchars(implode(', ', $abiertas)); ?></small>
+                        <?php endif; ?>
+                    </form>
                 <?php endif; ?>
             </div>
 

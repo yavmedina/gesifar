@@ -11,6 +11,7 @@ verificarPermiso('compras.gestionar');
 
 require_once '../../config/database.php';
 require_once '_comun.php';
+require_once '_pdf.php';
 
 // Armado de una SC en BORRADOR: materiales del catálogo, cantidad y proveedor sugerido.
 // Al enviarla recibe número y ya no se modifica.
@@ -110,6 +111,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             if($stmt->rowCount() != 1) {
                 throw new RuntimeException("La solicitud ya no está en borrador");
             }
+            // El PDF se genera y se guarda AHORA, con los datos de este momento: es el documento original
+            guardarPdfsSC($db, $id);
             $db->commit();
 
             header("Location: ver.php?id=$id&msg=" . urlencode(numeroSC($numero) . " enviada. Descargue el PDF y mándelo por mail a Compras"));

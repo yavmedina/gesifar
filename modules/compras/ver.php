@@ -27,7 +27,7 @@ if($sc['estado'] == 'borrador' && tienePermiso('compras.gestionar')) {
     exit();
 }
 
-$error = '';
+$error = $_GET['error'] ?? '';
 $mensaje = $_GET['msg'] ?? '';
 $numero = numeroSC($sc['numero']);
 
@@ -141,7 +141,7 @@ if(!$prov_preseleccion) {
                 </div>
                 <div class="flex-gap">
                     <?php if($sc['numero']): ?>
-                        <a href="pdf.php?id=<?php echo $id; ?>" class="btn btn-primary">📄 Descargar PDF</a>
+                        <a target="_blank" rel="noopener" href="pdf.php?id=<?php echo $id; ?>" class="btn btn-primary">📄 Descargar PDF</a>
                     <?php endif; ?>
                     <a href="index.php" class="btn btn-secondary">← Volver</a>
                 </div>

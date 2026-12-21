@@ -1,0 +1,158 @@
+/* ============================================
+   GESIFAR - Reposiciones mensuales
+   ============================================ */
+
+/* Selector de mes */
+.rep-periodo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.rep-periodo input {
+    padding: 8px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+/* Card horizontal: total requerido del mes (se despliega al hacer clic) */
+.rep-total {
+    background: #fff;
+    border-left: 5px solid #2563eb;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    padding: 16px 20px;
+}
+.rep-total summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 1.05em;
+    list-style: none;
+}
+.rep-total summary::-webkit-details-marker {
+    display: none;
+}
+.rep-total[open] summary {
+    margin-bottom: 15px;
+}
+
+/* Agregar servicio */
+.rep-agregar {
+    display: flex;
+    gap: 10px;
+}
+.rep-agregar select {
+    flex: 1;
+    max-width: 420px;
+    padding: 8px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+/* Bloque de cada servicio: encabezado y debajo sus materiales */
+.rep-servicio {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+.rep-servicio-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #f1f4f8;
+    border-bottom: 1px solid #e5e7eb;
+}
+.rep-servicio-titulo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.rep-servicio-titulo h3 {
+    margin: 0;
+}
+.rep-prioridad {
+    font-size: 0.7em;
+    font-weight: normal;
+    color: #6b7280;
+}
+.rep-flechas {
+    display: flex;
+    gap: 4px;
+}
+.rep-flechas .btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.rep-items {
+    width: 100%;
+}
+.rep-vacio {
+    padding: 12px 16px;
+    margin: 0;
+}
+
+/* Estado del servicio en el mes */
+.estado-rep {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.85em;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.estado-rep-pendiente { background: #fff3cd; color: #856404; }
+.estado-rep-parcial   { background: #ffe8cc; color: #9a3412; }
+.estado-rep-entregado { background: #d4edda; color: #155724; }
+.estado-rep-vacio     { background: #eceff1; color: #455a64; }
+
+/* Edición del plan */
+.rep-bloque {
+    margin-bottom: 20px;
+}
+.rep-bloque .section-title {
+    margin-top: 0;
+}
+.rep-bloque p {
+    margin-bottom: 15px;
+}
+.rep-cantidad {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.rep-cantidad input,
+.rep-input-entregar {
+    width: 100px;
+    padding: 6px 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+.rep-agregar-item {
+    display: grid;
+    grid-template-columns: 1fr 160px auto;
+    gap: 12px;
+    align-items: end;
+}
+.rep-agregar-item .form-group {
+    margin-bottom: 0;
+}
+
+@media (max-width: 760px) {
+    .rep-servicio-header,
+    .rep-servicio-titulo {
+        flex-wrap: wrap;
+    }
+    .rep-agregar-item {
+        grid-template-columns: 1fr;
+    }
+}

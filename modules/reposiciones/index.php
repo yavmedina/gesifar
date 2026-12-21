@@ -23,33 +23,13 @@ $puede = tienePermiso('reposiciones.gestionar');
 $mensaje = $_GET['msg'] ?? '';
 $error = $_GET['error'] ?? '';
 
-// Período a ver: el mes actual por defecto. Solo se entrega en el mes actual
-// El mes se elige con dos listas (mes y año) y el botón Ir.
-// Los años arrancan en el de la primera reposición registrada (o el actual, si todavía no hay ninguna).
-$anio_inicio = (int)($db->query("SELECT LEFT(MIN(periodo), 4) FROM reposicion_entrega")->fetchColumn() ?: date('Y'));
-$anio_inicio = min($anio_inicio, (int)date('Y'));
+// Reposiciones trabaja siempre sobre el MES ACTUAL. Lo de meses anteriores
+// (entregado, comprobantes, diferencias contra el plan) se consulta en Reportes.
+// Cada mes arranca de cero: lo que no se entregó queda como no entregado en ese mes.
+$periodo = periodoActual();
 
-$mes_sel = (int)($_GET['mes'] ?? date('n'));
-$anio_sel = (int)($_GET['anio'] ?? date('Y'));
-$aviso_periodo = '';
-if($mes_sel < 1 || $mes_sel > 12 || $anio_sel < $anio_inicio || $anio_sel > (int)date('Y')) {
-    $mes_sel = (int)date('n');
-    $anio_sel = (int)date('Y');
-}
-$periodo = sprintf('%04d-%02d', $anio_sel, $mes_sel);
-if($periodo > periodoActual()) {
-    $aviso_periodo = nombrePeriodo($periodo) . " todavía no llegó: se muestra el mes actual";
-    $periodo = periodoActual();
-    $mes_sel = (int)date('n');
-    $anio_sel = (int)date('Y');
-}
-// Compatibilidad con enlaces anteriores (?periodo=AAAA-MM)
-if(isset($_GET['periodo']) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $_GET['periodo']) && $_GET['periodo'] <= periodoActual()) {
-    $periodo = $_GET['periodo'];
-    $anio_sel = (int)substr($periodo, 0, 4);
-    $mes_sel = (int)substr($periodo, 5, 2);
-}
-$es_actual = ($periodo == periodoActual());
+// Entregas confirmadas HOY: con ellas se arma la hoja de carga y recorrido
+$entregas_hoy = (int)$db->query("SELECT COUNT(*) FROM reposicion_entrega WHERE DATE(fecha) = CURDATE()")->fetchColumn();
 
 if($_SERVER['REQUEST_METHOD'] == 'POST' && $puede) {
     $accion = $_POST['accion'] ?? '';
@@ -87,7 +67,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && $puede) {
                 $upd->execute([':p' => $vecino['prioridad'], ':id' => $id_area]);
             }
             $db->commit();
-            header("Location: index.php?mes=$mes_sel&anio=$anio_sel");
+            header("Location: index.php");
             exit();
         }
     } catch(PDOException $e) {
@@ -123,10 +103,8 @@ uasort($total, function($a, $b) { return strcmp($a['nombre'], $b['nombre']); });
 
 // Faltante: lo que todavía hay que entregar este mes y no alcanza el stock utilizable
 $faltantes = 0;
-$hay_pendiente = false;   // sin nada pendiente no hay hoja de carga para imprimir
 foreach($total as &$t) {
     $t['pendiente'] = $t['requerido'] - $t['entregado'];
-    if($t['pendiente'] > 0) $hay_pendiente = true;
     $t['faltante'] = max(0, $t['pendiente'] - $t['utilizable']);
     if($t['faltante'] > 0) $faltantes++;
 }
@@ -156,26 +134,12 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
                     <h1>🔄 Reposiciones Mensuales</h1>
                     <p>Lo que recibe cada servicio por mes, en orden de prioridad</p>
                 </div>
-                <div class="flex-gap">
-                <?php if($es_actual && $hay_pendiente): ?>
-                    <a href="hoja.php" target="_blank" rel="noopener" class="btn btn-primary" title="Total para cargar el carrito y recorrido por servicio, para tildar a mano">🖨️ Hoja de carga y recorrido</a>
-                <?php elseif($es_actual): ?>
-                    <button type="button" class="btn btn-secondary rep-btn-inactivo" disabled title="Todos los servicios ya recibieron la reposición del mes, o todavía no tienen materiales">🖨️ Nada pendiente este mes</button>
+                <?php // La hoja se arma con lo CONFIRMADO hoy (cantidades reales), no con el plan ?>
+                <?php if($entregas_hoy > 0): ?>
+                    <a href="hoja.php" target="_blank" rel="noopener" class="btn btn-primary" title="Lo confirmado hoy: total para cargar el carrito y recorrido por servicio">🖨️ Hoja de carga y recorrido (<?php echo $entregas_hoy; ?> servicio<?php echo $entregas_hoy == 1 ? '' : 's'; ?> hoy)</a>
+                <?php else: ?>
+                    <button type="button" class="btn btn-secondary rep-btn-inactivo" disabled title="Se habilita cuando se confirma al menos una entrega hoy con 🚚 Entregar">🖨️ Sin entregas confirmadas hoy</button>
                 <?php endif; ?>
-                <form method="GET" class="rep-periodo">
-                    <select name="mes" aria-label="Mes">
-                        <?php foreach(range(1, 12) as $m): ?>
-                            <option value="<?php echo $m; ?>" <?php echo $m == $mes_sel ? 'selected' : ''; ?>><?php echo explode(' ', nombrePeriodo(sprintf('2000-%02d', $m)))[0]; ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <select name="anio" aria-label="Año">
-                        <?php foreach(range((int)date('Y'), $anio_inicio) as $a): ?>
-                            <option value="<?php echo $a; ?>" <?php echo $a == $anio_sel ? 'selected' : ''; ?>><?php echo $a; ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <button type="submit" class="btn btn-secondary">Ir</button>
-                </form>
-                </div>
             </div>
         </div>
 
@@ -189,12 +153,6 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
         <?php endif; ?>
         <?php if($error): ?>
             <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
-        <?php endif; ?>
-        <?php if($aviso_periodo): ?>
-            <div class="info-box mb-20"><?php echo htmlspecialchars($aviso_periodo); ?></div>
-        <?php endif; ?>
-        <?php if(!$es_actual): ?>
-            <div class="info-box mb-20">Está viendo <?php echo nombrePeriodo($periodo); ?>: solo consulta. Las entregas se hacen en el mes actual.</div>
         <?php endif; ?>
 
         <!-- ========== Total requerido del mes ========== -->
@@ -270,7 +228,7 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
                     <?php if($puede): ?>
                         <div class="flex-gap">
                             <a href="servicio.php?id_area=<?php echo $s['id_area']; ?>" class="btn btn-sm btn-warning">✏️ Editar</a>
-                            <?php if($es_actual && in_array($s['estado'], ['pendiente', 'parcial'])): ?>
+                            <?php if(in_array($s['estado'], ['pendiente', 'parcial'])): ?>
                                 <a href="entregar.php?id_area=<?php echo $s['id_area']; ?>" class="btn btn-sm btn-success">🚚 Entregar</a>
                             <?php endif; ?>
                         </div>

@@ -111,26 +111,30 @@ $stmt_costos->execute();
 $costos = $stmt_costos->fetchAll(PDO::FETCH_ASSOC);
 
 // Obtener últimos movimientos
+// Área: la que quedó guardada en el propio movimiento (entregas, egresos y devoluciones de área).
+// Egresos manuales anteriores a ese cambio: se busca su egreso por el código que figura en el motivo.
+// (Antes se tomaba "el primer egreso del material en esa fecha", y con dos egresos el mismo día
+//  mostraba el área del primero en los dos.)
 $query_mov = "SELECT 
     m.*,
-    CASE 
-        WHEN m.tipo_movimiento = 'egreso' THEN 
-            (SELECT a.descripcion FROM detalle_egreso_stock de
-             JOIN egreso_stock e ON de.id_egreso = e.id_egreso
-             JOIN area a ON e.id_area_destino = a.id_area
-             WHERE de.id_material = :id_mat
-             AND e.fecha_egreso = m.fecha
-             LIMIT 1)
-        ELSE NULL
-    END as area
+    COALESCE(
+        (SELECT a.descripcion FROM movimiento_stock ms
+           JOIN area a ON a.id_area = ms.id_area
+          WHERE ms.id_movimiento = m.id_movimiento),
+        CASE WHEN m.tipo_movimiento = 'egreso' THEN
+            (SELECT a.descripcion FROM egreso_stock e
+               JOIN area a ON a.id_area = e.id_area_destino
+              WHERE m.motivo LIKE CONCAT('Egreso ', e.codigo_egreso, ' %')
+              LIMIT 1)
+        END
+    ) AS area
 FROM vista_movimientos_stock m 
 WHERE m.codigo = :codigo 
-ORDER BY m.fecha DESC, m.hora DESC 
+ORDER BY m.fecha DESC, m.hora DESC, m.id_movimiento DESC 
 LIMIT 10";
 
 $stmt_mov = $db->prepare($query_mov);
 $stmt_mov->bindParam(':codigo', $material['codigo']);
-$stmt_mov->bindParam(':id_mat', $id);
 $stmt_mov->execute();
 $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
 ?>

@@ -24,9 +24,30 @@ $mensaje = $_GET['msg'] ?? '';
 $error = $_GET['error'] ?? '';
 
 // Período a ver: el mes actual por defecto. Solo se entrega en el mes actual
-$periodo = $_GET['periodo'] ?? periodoActual();
-if(!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo) || $periodo > periodoActual()) {
+// El mes se elige con dos listas (mes y año) y el botón Ir.
+// Los años arrancan en el de la primera reposición registrada (o el actual, si todavía no hay ninguna).
+$anio_inicio = (int)($db->query("SELECT LEFT(MIN(periodo), 4) FROM reposicion_entrega")->fetchColumn() ?: date('Y'));
+$anio_inicio = min($anio_inicio, (int)date('Y'));
+
+$mes_sel = (int)($_GET['mes'] ?? date('n'));
+$anio_sel = (int)($_GET['anio'] ?? date('Y'));
+$aviso_periodo = '';
+if($mes_sel < 1 || $mes_sel > 12 || $anio_sel < $anio_inicio || $anio_sel > (int)date('Y')) {
+    $mes_sel = (int)date('n');
+    $anio_sel = (int)date('Y');
+}
+$periodo = sprintf('%04d-%02d', $anio_sel, $mes_sel);
+if($periodo > periodoActual()) {
+    $aviso_periodo = nombrePeriodo($periodo) . " todavía no llegó: se muestra el mes actual";
     $periodo = periodoActual();
+    $mes_sel = (int)date('n');
+    $anio_sel = (int)date('Y');
+}
+// Compatibilidad con enlaces anteriores (?periodo=AAAA-MM)
+if(isset($_GET['periodo']) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $_GET['periodo']) && $_GET['periodo'] <= periodoActual()) {
+    $periodo = $_GET['periodo'];
+    $anio_sel = (int)substr($periodo, 0, 4);
+    $mes_sel = (int)substr($periodo, 5, 2);
 }
 $es_actual = ($periodo == periodoActual());
 
@@ -66,7 +87,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && $puede) {
                 $upd->execute([':p' => $vecino['prioridad'], ':id' => $id_area]);
             }
             $db->commit();
-            header("Location: index.php?periodo=$periodo");
+            header("Location: index.php?mes=$mes_sel&anio=$anio_sel");
             exit();
         }
     } catch(PDOException $e) {
@@ -142,8 +163,17 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
                     <button type="button" class="btn btn-secondary rep-btn-inactivo" disabled title="Todos los servicios ya recibieron la reposición del mes, o todavía no tienen materiales">🖨️ Nada pendiente este mes</button>
                 <?php endif; ?>
                 <form method="GET" class="rep-periodo">
-                    <label>Mes</label>
-                    <input type="month" name="periodo" value="<?php echo $periodo; ?>" max="<?php echo periodoActual(); ?>" onchange="this.form.submit()">
+                    <select name="mes" aria-label="Mes">
+                        <?php foreach(range(1, 12) as $m): ?>
+                            <option value="<?php echo $m; ?>" <?php echo $m == $mes_sel ? 'selected' : ''; ?>><?php echo explode(' ', nombrePeriodo(sprintf('2000-%02d', $m)))[0]; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="anio" aria-label="Año">
+                        <?php foreach(range((int)date('Y'), $anio_inicio) as $a): ?>
+                            <option value="<?php echo $a; ?>" <?php echo $a == $anio_sel ? 'selected' : ''; ?>><?php echo $a; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="btn btn-secondary">Ir</button>
                 </form>
                 </div>
             </div>
@@ -159,6 +189,9 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
         <?php endif; ?>
         <?php if($error): ?>
             <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
+        <?php endif; ?>
+        <?php if($aviso_periodo): ?>
+            <div class="info-box mb-20"><?php echo htmlspecialchars($aviso_periodo); ?></div>
         <?php endif; ?>
         <?php if(!$es_actual): ?>
             <div class="info-box mb-20">Está viendo <?php echo nombrePeriodo($periodo); ?>: solo consulta. Las entregas se hacen en el mes actual.</div>

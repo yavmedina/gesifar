@@ -8,6 +8,11 @@
     align-items: center;
     gap: 8px;
 }
+/* Hoja de carga sin nada pendiente: botón gris, sin acción */
+.rep-btn-inactivo:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+}
 .rep-periodo input {
     padding: 8px 10px;
     border: 1px solid #ddd;

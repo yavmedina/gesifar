@@ -102,8 +102,10 @@ uasort($total, function($a, $b) { return strcmp($a['nombre'], $b['nombre']); });
 
 // Faltante: lo que todavía hay que entregar este mes y no alcanza el stock utilizable
 $faltantes = 0;
+$hay_pendiente = false;   // sin nada pendiente no hay hoja de carga para imprimir
 foreach($total as &$t) {
     $t['pendiente'] = $t['requerido'] - $t['entregado'];
+    if($t['pendiente'] > 0) $hay_pendiente = true;
     $t['faltante'] = max(0, $t['pendiente'] - $t['utilizable']);
     if($t['faltante'] > 0) $faltantes++;
 }
@@ -134,8 +136,10 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
                     <p>Lo que recibe cada servicio por mes, en orden de prioridad</p>
                 </div>
                 <div class="flex-gap">
-                <?php if($es_actual): ?>
+                <?php if($es_actual && $hay_pendiente): ?>
                     <a href="hoja.php" target="_blank" rel="noopener" class="btn btn-primary" title="Total para cargar el carrito y recorrido por servicio, para tildar a mano">🖨️ Hoja de carga y recorrido</a>
+                <?php elseif($es_actual): ?>
+                    <button type="button" class="btn btn-secondary rep-btn-inactivo" disabled title="Todos los servicios ya recibieron la reposición del mes, o todavía no tienen materiales">🖨️ Nada pendiente este mes</button>
                 <?php endif; ?>
                 <form method="GET" class="rep-periodo">
                     <label>Mes</label>

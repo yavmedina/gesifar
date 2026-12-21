@@ -8,6 +8,7 @@
 // ============================================
 
 require_once __DIR__ . '/../../includes/stock.php';
+require_once __DIR__ . '/../../includes/pdf_egreso.php';
 
 function periodoActual() {
     return date('Y-m');
@@ -70,6 +71,17 @@ function etiquetaEstadoMes($estado) {
     return $estados[$estado];
 }
 
+// Entregas del servicio en el mes, con su egreso (para ver los comprobantes)
+function entregasMes($db, $id_area, $periodo) {
+    $stmt = $db->prepare("SELECT re.id_entrega, re.fecha, e.id_egreso, e.codigo_egreso, e.archivo_pdf
+                          FROM reposicion_entrega re
+                          JOIN egreso_stock e ON e.id_egreso = re.id_egreso
+                          WHERE re.id_area = :area AND re.periodo = :periodo
+                          ORDER BY re.id_entrega");
+    $stmt->execute([':area' => $id_area, ':periodo' => $periodo]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function usuarioActual() {
     return $_SESSION['username'] ?? (string)$_SESSION['usuario_id'];
 }
@@ -90,7 +102,7 @@ function registrarEgresoReposicion($db, $id_area, $periodo, $cantidades, $observ
     $stmt = $db->prepare("INSERT INTO egreso_stock (codigo_egreso, fecha_egreso, id_area_destino, observaciones, total_items, usuario_registro)
                           VALUES (:codigo, CURDATE(), :area, :obs, :total, :usuario)");
     $stmt->execute([':codigo' => $codigo, ':area' => $id_area,
-                    ':obs' => trim("Reposición mensual " . nombrePeriodo($periodo) . ". " . $observaciones),
+                    ':obs' => $observaciones !== '' ? $observaciones : null,   // el concepto (reposición del mes) va aparte en el comprobante
                     ':total' => count($cantidades), ':usuario' => $usuario]);
     $id_egreso = $db->lastInsertId();
 
@@ -164,5 +176,8 @@ function registrarEgresoReposicion($db, $id_area, $periodo, $cantidades, $observ
     $db->prepare("INSERT INTO reposicion_entrega (id_area, periodo, id_egreso, usuario) VALUES (:area, :periodo, :egreso, :usuario)")
        ->execute([':area' => $id_area, ':periodo' => $periodo, ':egreso' => $id_egreso, ':usuario' => $usuario]);
 
-    return $codigo;
+    // Comprobante de entrega: se genera y se guarda ahora (acompaña la mercadería y lo firma el servicio)
+    guardarPdfEgreso($db, $id_egreso, "Reposición mensual " . nombrePeriodo($periodo));
+
+    return ['codigo' => $codigo, 'id_egreso' => $id_egreso];
 }

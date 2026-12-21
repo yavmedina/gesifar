@@ -85,6 +85,7 @@ $total = [];   // id_material => sumatoria
 foreach($servicios as &$s) {
     $s['items'] = itemsServicio($db, $s['id_area'], $periodo);
     $s['estado'] = estadoMes($s['items']);
+    $s['entregas'] = entregasMes($db, $s['id_area'], $periodo);
     foreach($s['items'] as $it) {
         $id = $it['id_material'];
         if(!isset($total[$id])) {
@@ -132,15 +133,25 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
                     <h1>🔄 Reposiciones Mensuales</h1>
                     <p>Lo que recibe cada servicio por mes, en orden de prioridad</p>
                 </div>
+                <div class="flex-gap">
+                <?php if($es_actual): ?>
+                    <a href="hoja.php" target="_blank" rel="noopener" class="btn btn-primary" title="Total para cargar el carrito y recorrido por servicio, para tildar a mano">🖨️ Hoja de carga y recorrido</a>
+                <?php endif; ?>
                 <form method="GET" class="rep-periodo">
                     <label>Mes</label>
                     <input type="month" name="periodo" value="<?php echo $periodo; ?>" max="<?php echo periodoActual(); ?>" onchange="this.form.submit()">
                 </form>
+                </div>
             </div>
         </div>
 
         <?php if($mensaje): ?>
-            <div class="alert alert-success"><?php echo htmlspecialchars($mensaje); ?></div>
+            <div class="alert alert-success">
+                <?php echo htmlspecialchars($mensaje); ?>
+                <?php if(!empty($_GET['comprobante'])): ?>
+                    · <a href="../stock/movimientos/comprobante.php?id=<?php echo (int)$_GET['comprobante']; ?>" target="_blank" rel="noopener" class="fw-bold">📄 Imprimir comprobante de entrega para firmar</a>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
         <?php if($error): ?>
             <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
@@ -247,6 +258,21 @@ $areas_libres = $db->query("SELECT id_area, descripcion FROM area WHERE activo =
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                <?php endif; ?>
+
+                <?php if(count($s['entregas']) > 0): ?>
+                    <div class="rep-comprobantes">
+                        Comprobantes de <?php echo nombrePeriodo($periodo); ?>:
+                        <?php foreach($s['entregas'] as $k => $e): ?>
+                            <?php echo $k > 0 ? '·' : ''; ?>
+                            <?php if($e['archivo_pdf']): ?>
+                                <a href="../stock/movimientos/comprobante.php?id=<?php echo $e['id_egreso']; ?>" target="_blank" rel="noopener">📄 <?php echo htmlspecialchars($e['codigo_egreso']); ?></a>
+                            <?php else: ?>
+                                <?php echo htmlspecialchars($e['codigo_egreso']); ?>
+                            <?php endif; ?>
+                            <small class="text-muted">(<?php echo date('d/m H:i', strtotime($e['fecha'])); ?>)</small>
+                        <?php endforeach; ?>
+                    </div>
                 <?php endif; ?>
             </div>
         <?php endforeach; ?>

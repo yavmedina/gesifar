@@ -55,10 +55,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
         $db->beginTransaction();
-        $codigo = registrarEgresoReposicion($db, $id_area, $periodo, $cantidades, $observaciones);
+        $egreso = registrarEgresoReposicion($db, $id_area, $periodo, $cantidades, $observaciones);
         $db->commit();
 
-        header("Location: index.php?msg=" . urlencode("Reposición entregada a " . $servicio['area'] . " (egreso $codigo)"));
+        header("Location: index.php?comprobante=" . $egreso['id_egreso'] . "&msg=" . urlencode("Reposición entregada a " . $servicio['area'] . " (egreso " . $egreso['codigo'] . ")"));
         exit();
     } catch(PDOException $e) {
         if($db->inTransaction()) $db->rollBack();

@@ -100,11 +100,13 @@ $materiales_por_vencer = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
                 <p>Administrar profesionales solicitantes</p>
             </a>
             
-            <a href="modules/compras/" class="module-card">
-                <div class="module-icon">🛒</div>
-                <h3>Órdenes de Compra</h3>
-                <p>Gestionar compras y proveedores</p>
-            </a>
+            <?php if(tienePermiso('compras.ver')): ?>
+                <a href="modules/compras/" class="module-card">
+                    <div class="module-icon">🛒</div>
+                    <h3>Solicitudes de Compra</h3>
+                    <p>Pedidos de farmacia a Compras</p>
+                </a>
+            <?php endif; ?>
         </div>
     </div>
     

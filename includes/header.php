@@ -27,6 +27,10 @@ require_once __DIR__ . '/permisos.php';
                     <a href="/gesifar/modules/profesionales/">Solicitantes</a>
                 <?php endif; ?>
                             
+                <?php if(tienePermiso('compras.ver')): ?>
+                    <a href="/gesifar/modules/compras/">Compras</a>
+                <?php endif; ?>
+                            
                 <?php if(tienePermiso('reposiciones.ver')): ?>
                     <a href="/gesifar/modules/reposiciones/">Reposiciones</a>
                 <?php endif; ?>

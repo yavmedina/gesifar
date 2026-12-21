@@ -10,6 +10,7 @@ require_once '../../../includes/permisos.php';
 verificarPermiso('stock.ingreso');
 
 require_once '../../../config/database.php';
+require_once '../../compras/_comun.php';   // Solicitudes de Compra: numeroSC() y actualizarEstadoRecibido()
 
 $database = new Database();
 $db = $database->getConnection();
@@ -17,11 +18,40 @@ $db = $database->getConnection();
 $error = '';
 $mensaje = '';
 
-// Guardar proveedor
+// Cancelar: se limpia ANTES de mostrar nada (header() no funciona después de enviar HTML)
+if(isset($_GET['limpiar'])) {
+    unset($_SESSION['ingreso_temp'], $_SESSION['proveedor_ingreso'], $_SESSION['observaciones_ingreso'], $_SESSION['sc_ingreso']);
+    header("Location: ingreso.php");
+    exit();
+}
+
+// Solicitudes de Compra que pueden recibir mercadería: con OC cargada y no recibidas del todo
+$scs_abiertas = $db->query("SELECT sc.id_sc, sc.numero, sc.numero_oc, sc.id_proveedor_oc, p.razon_social AS proveedor_oc
+                            FROM solicitud_compra sc
+                            JOIN proveedor p ON p.id_proveedor = sc.id_proveedor_oc
+                            WHERE sc.estado IN ('con_oc', 'recibida_parcial')
+                            ORDER BY sc.numero")->fetchAll(PDO::FETCH_ASSOC);
+
+// Guardar proveedor (y la SC asociada, opcional)
 if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['accion'] == 'set_proveedor') {
-    $_SESSION['proveedor_ingreso'] = (int)$_POST['id_proveedor'];
-    $_SESSION['observaciones_ingreso'] = trim($_POST['observaciones']);
-    $mensaje = "Proveedor confirmado";
+    $id_prov_post = (int)$_POST['id_proveedor'];
+    $id_sc_post = (int)($_POST['id_solicitud_compra'] ?? 0);
+    $sc_elegida = null;
+    foreach($scs_abiertas as $s) {
+        if((int)$s['id_sc'] === $id_sc_post) $sc_elegida = $s;
+    }
+    
+    if($id_sc_post && !$sc_elegida) {
+        $error = "La solicitud de compra elegida ya no admite ingresos";
+    } elseif($sc_elegida && (int)$sc_elegida['id_proveedor_oc'] !== $id_prov_post) {
+        // La mercadería de una OC la entrega el proveedor de esa OC
+        $error = numeroSC($sc_elegida['numero']) . " tiene la OC a nombre de " . $sc_elegida['proveedor_oc'] . ". Elija ese proveedor o no asocie la solicitud";
+    } else {
+        $_SESSION['proveedor_ingreso'] = $id_prov_post;
+        $_SESSION['observaciones_ingreso'] = trim($_POST['observaciones']);
+        $_SESSION['sc_ingreso'] = $sc_elegida ? (int)$sc_elegida['id_sc'] : 0;
+        $mensaje = "Proveedor confirmado";
+    }
 }
 
 // Inicializar sesión temporal
@@ -99,6 +129,7 @@ if(isset($_GET['eliminar'])) {
 if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['accion'] == 'finalizar') {
     $id_proveedor = $_SESSION['proveedor_ingreso'];
     $observaciones = $_SESSION['observaciones_ingreso'];
+    $id_sc = (int)($_SESSION['sc_ingreso'] ?? 0) ?: null;
     
     $todos_items = array_merge($items_temp['medicamentos'], $items_temp['insumos']);
     
@@ -122,9 +153,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
             }
             
             // Insertar ingreso
-            $query = "INSERT INTO ingreso_stock (codigo_ingreso, fecha_ingreso, id_proveedor, observaciones, total_items, usuario_registro)
-                      VALUES (:codigo, CURDATE(), :prov, :obs, :total, :usuario)";
+            $query = "INSERT INTO ingreso_stock (codigo_ingreso, fecha_ingreso, id_proveedor, id_solicitud_compra, observaciones, total_items, usuario_registro)
+                      VALUES (:codigo, CURDATE(), :prov, :sc, :obs, :total, :usuario)";
             $stmt = $db->prepare($query);
+            $stmt->bindParam(':sc', $id_sc);
             $stmt->bindParam(':codigo', $codigo);
             $stmt->bindParam(':prov', $id_proveedor);
             $stmt->bindParam(':obs', $observaciones);
@@ -209,12 +241,18 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion']) && $_POST['ac
                 $stmt_mov->execute();
             }
             
+            // Solicitud de Compra asociada: pasa sola a Recibida parcial o total según lo que llegó
+            if($id_sc) {
+                actualizarEstadoRecibido($db, $id_sc);
+            }
+            
             $db->commit();
             
             // Limpiar sesión temporal
             unset($_SESSION['ingreso_temp']);
             unset($_SESSION['proveedor_ingreso']);
             unset($_SESSION['observaciones_ingreso']);
+            unset($_SESSION['sc_ingreso']);
             
             header("Location: ../../stock/index.php?msg=" . urlencode("Ingreso $codigo registrado correctamente"));
             exit();
@@ -254,6 +292,7 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
     <link rel="stylesheet" href="/gesifar/assets/css/components.css">
     <link rel="stylesheet" href="/gesifar/assets/css/utilities.css">
     <link rel="stylesheet" href="/gesifar/assets/css/modules/stock/stock.css">
+    <link rel="stylesheet" href="/gesifar/assets/css/modules/compras/compras.css">
     <script>
         const presentaciones = <?php echo json_encode($todas_presentaciones); ?>;
         
@@ -292,11 +331,11 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
         </div>
         
         <?php if($error): ?>
-            <div class="alert alert-error"><?php echo $error; ?></div>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
         
         <?php if($mensaje): ?>
-            <div class="alert alert-success"><?php echo $mensaje; ?></div>
+            <div class="alert alert-success"><?php echo htmlspecialchars($mensaje); ?></div>
         <?php endif; ?>
         
         <!-- Proveedor -->
@@ -314,6 +353,18 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                                 <option value="<?php echo $prov['id_proveedor']; ?>" 
                                     <?php echo (isset($_SESSION['proveedor_ingreso']) && $_SESSION['proveedor_ingreso'] == $prov['id_proveedor']) ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars($prov['razon_social']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Solicitud de Compra asociada (opcional)</label>
+                        <select name="id_solicitud_compra">
+                            <option value="">Sin solicitud (compra periódica, donación, préstamo...)</option>
+                            <?php foreach($scs_abiertas as $s): ?>
+                                <option value="<?php echo $s['id_sc']; ?>" <?php echo ($_SESSION['sc_ingreso'] ?? 0) == $s['id_sc'] ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars(numeroSC($s['numero']) . ' · OC ' . $s['numero_oc'] . ' · ' . $s['proveedor_oc']); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -340,6 +391,18 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                 $prov_sel = array_filter($proveedores, function($p) { return $p['id_proveedor'] == $_SESSION['proveedor_ingreso']; });
                 echo $prov_sel ? htmlspecialchars(reset($prov_sel)['razon_social']) : '';
                 ?>
+                <?php if(!empty($_SESSION['sc_ingreso'])):
+                    $sc_info = obtenerSC($db, $_SESSION['sc_ingreso']);
+                    $pendientes = array_filter(itemsSC($db, $_SESSION['sc_ingreso']), function($it) { return $it['recibido'] < $it['cantidad']; });
+                ?>
+                    <br><strong>Solicitud de Compra:</strong> <?php echo numeroSC($sc_info['numero']); ?> · OC <?php echo htmlspecialchars($sc_info['numero_oc']); ?>
+                    <div class="sc-pendiente">
+                        Pendiente de recibir:
+                        <?php echo $pendientes
+                            ? htmlspecialchars(implode(' · ', array_map(function($it) { return $it['nombre'] . ': ' . ($it['cantidad'] - $it['recibido']); }, $pendientes)))
+                            : 'nada'; ?>
+                    </div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
         
@@ -553,16 +616,6 @@ $todas_presentaciones = $db->query($query_pres)->fetchAll(PDO::FETCH_ASSOC);
                     </div>
                 </form>
             </div>
-        <?php endif; ?>
-        
-        <?php if(isset($_GET['limpiar'])): ?>
-            <?php 
-            unset($_SESSION['ingreso_temp']); 
-            unset($_SESSION['proveedor_ingreso']);
-            unset($_SESSION['observaciones_ingreso']);
-            header("Location: ingreso.php"); 
-            exit(); 
-            ?>
         <?php endif; ?>
         
         <div class="mt-20">

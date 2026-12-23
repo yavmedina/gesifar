@@ -52,7 +52,9 @@ require_once __DIR__ . '/permisos.php';
         
         <div class="user-menu">
             <div class="user-info-text">
-                <strong>👤 <?php echo $_SESSION['nombre']; ?></strong>
+                <a href="/gesifar/modules/usuarios/perfil.php" class="user-link" title="Mi perfil">
+                    <strong>👤 <?php echo htmlspecialchars($_SESSION['nombre'] ?? ''); ?></strong>
+                </a>
                 <small>
                     <?php echo nombreRol($_SESSION['rol']); ?>
                 </small>

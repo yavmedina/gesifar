@@ -199,6 +199,17 @@ body {
     color: #666;
 }
 
+/* El nombre del usuario lleva a "Mi perfil" */
+.user-info-text .user-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.user-info-text .user-link:hover {
+    color: var(--primary-color);
+    text-decoration: underline;
+}
+
 .btn-logout {
     white-space: nowrap;
     background-color: var(--danger-color);

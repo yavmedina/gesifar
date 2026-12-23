@@ -26,10 +26,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     
     $gln = preg_replace('/\D/', '', $_POST['gln'] ?? '');
     
-    if($gln !== '' && strlen($gln) != 13) {
-        $error = "El GLN debe tener 13 dígitos (o dejarse vacío)";
-    } elseif(empty($razon_social) || empty($cuit)) {
+    if(empty($razon_social) || $cuit === '') {
         $error = "Complete los campos obligatorios";
+    } elseif(!preg_match('/^\d{11}$/', $cuit)) {
+        // Solo números, sin guiones ni espacios: los 11 dígitos del CUIT
+        $error = "El CUIT debe tener 11 dígitos, solo números (sin guiones)";
+    } elseif($gln !== '' && strlen($gln) != 13) {
+        $error = "El GLN debe tener 13 dígitos (o dejarse vacío)";
     } else {
         try {
             $query = "INSERT INTO proveedor (razon_social, cuit, gln, direccion, telefono, email, contacto, activo) 
@@ -48,7 +51,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 exit();
             }
         } catch(PDOException $e) {
-            $error = "Error: " . $e->getMessage();
+            if($e->getCode() == 23000) {
+                // cuit es UNIQUE en la tabla proveedor
+                $error = "Ya existe otro proveedor con el CUIT " . $cuit;
+            } else {
+                error_log("GESIFAR proveedores/agregar: " . $e->getMessage());
+                $error = "No se pudo guardar el proveedor. Intente nuevamente";
+            }
         }
     }
 }
@@ -86,7 +95,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <div class="form-grid">
                     <div class="form-group">
                         <label>CUIT <span class="required">*</span></label>
-                        <input type="text" name="cuit" required placeholder="XX-XXXXXXXX-X">
+                        <input type="text" name="cuit" required inputmode="numeric" maxlength="11" pattern="[0-9]{11}"
+                               title="CUIT: 11 dígitos, solo números" placeholder="11 dígitos, sin guiones"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                               value="<?php echo htmlspecialchars($_POST['cuit'] ?? ''); ?>">
                     </div>
                     
                     <div class="form-group">

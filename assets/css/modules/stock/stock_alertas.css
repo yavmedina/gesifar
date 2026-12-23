@@ -2,7 +2,7 @@
    GESIFAR - ALERTAS DE STOCK
    ============================================ */
 
-/* 4 columnas fijas: 7 tarjetas = una fila de 4 y otra de 3 */
+/* 4 columnas fijas: 7 tarjetas + "Todas" = dos filas de 4 */
 .alert-stats {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -55,6 +55,8 @@
 .stat-stock-bajo h3    { color: #eab308; }
 .stat-sobrestock       { border-left-color: #3b82f6; }
 .stat-sobrestock h3    { color: #3b82f6; }
+.stat-todas            { border-left-color: #1f2937; }
+.stat-todas h3         { color: #1f2937; }
 
 /* Las tarjetas son links que filtran el listado */
 a.alert-stat-card {

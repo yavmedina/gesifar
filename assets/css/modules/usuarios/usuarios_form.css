@@ -29,3 +29,25 @@
     margin-bottom: 20px;
     border-radius: 4px;
 }
+
+/* Mi perfil: datos de solo lectura (solo los cambia un administrador).
+   Se pueden seleccionar y copiar, no escribir. */
+.campo-bloqueado,
+.campo-bloqueado:focus {
+    background: #e9ecef;
+    color: #374151;
+    cursor: text;
+    outline: none;
+    box-shadow: none;
+    border-color: #d1d5db;
+}
+
+.perfil-titulo {
+    margin-bottom: 15px;
+}
+
+.perfil-titulo-separado {
+    margin-top: 25px;
+    padding-top: 20px;
+    border-top: 1px solid #e5e7eb;
+}

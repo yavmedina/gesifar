@@ -153,13 +153,19 @@ $alertas_mostradas = $filtro
                     <p><?php echo $ta['texto']; ?></p>
                 </a>
             <?php endforeach; ?>
+            <!-- Quita el filtro: vuelve a mostrar todos los materiales con alguna alerta -->
+            <a href="alertas.php"
+               class="alert-stat-card stat-todas <?php echo $filtro ? '' : 'activa'; ?>"
+               title="Mostrar todas las alertas">
+                <h3><?php echo count($alertas); ?></h3>
+                <p>📋 Todas las alertas</p>
+            </a>
         </div>
         
         <?php if($filtro): ?>
             <div class="filtro-activo">
                 Mostrando solo: <strong><?php echo $tipos_alerta[$filtro]['texto']; ?></strong>
                 (<?php echo count($alertas_mostradas); ?>)
-                · <a href="alertas.php">Ver todas las alertas</a>
             </div>
         <?php endif; ?>
         

@@ -24,8 +24,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $nombre_comercial = trim($_POST['nombre_comercial']);
     // GTIN opcional: 8, 12, 13 o 14 dígitos
     $gtin = preg_replace('/\D/', '', $_POST['gtin'] ?? '');
-    $principio_activo = trim($_POST['principio_activo']);
-    $concentracion = trim($_POST['concentracion']);
+    // Principio activo y concentración solo aplican a medicamentos (en insumos quedan NULL)
+    $principio_activo = ($_POST['tipo'] ?? '') === 'medicamento' ? trim($_POST['principio_activo'] ?? '') : '';
+    $concentracion = ($_POST['tipo'] ?? '') === 'medicamento' ? trim($_POST['concentracion'] ?? '') : '';
     $tipo = $_POST['tipo']; // medicamento o insumo
     $id_forma_farmaceutica = !empty($_POST['id_forma_farmaceutica']) ? (int)$_POST['id_forma_farmaceutica'] : null;
     $id_presentacion = !empty($_POST['id_presentacion']) ? (int)$_POST['id_presentacion'] : null;
@@ -35,9 +36,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $stock_maximo = (int)$_POST['stock_maximo'];
     $clasificacion_abc = $_POST['clasificacion_abc'];
     
-    $requiere_receta = isset($_POST['requiere_receta']) ? 1 : 0;
-    $psicofarmacos = isset($_POST['psicofarmacos']) ? 1 : 0;
-    $controlado = isset($_POST['controlado']) ? 1 : 0;
+    // El control normativo solo aplica a medicamentos: un insumo nunca requiere receta
+    $requiere_receta = ($tipo === 'medicamento' && isset($_POST['requiere_receta'])) ? 1 : 0;
+    // psicofarmacos y controlado ya no se cargan en el alta: toman el valor por defecto de la tabla (0)
     
     // Validar
     if(empty($nombre) || empty($tipo) || empty($id_presentacion)) {
@@ -69,13 +70,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $query = "INSERT INTO material (
                 codigo, gtin, nombre, nombre_comercial, principio_activo, concentracion,
                 stock_actual, stock_minimo, stock_maximo, punto_pedido,
-                clasificacion_abc, requiere_receta, psicofarmacos, controlado,
+                clasificacion_abc, requiere_receta,
                 tipo, id_forma_farmaceutica,
                 activo
             ) VALUES (
                 :codigo, :gtin, :nombre, :nombre_comercial, :principio_activo, :concentracion,
                 0, :stock_minimo, :stock_maximo, :punto_pedido,
-                :clasificacion_abc, :requiere_receta, :psicofarmacos, :controlado,
+                :clasificacion_abc, :requiere_receta,
                 :tipo, :id_forma_farmaceutica,
                 1
             )";
@@ -85,15 +86,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $stmt->bindParam(':nombre', $nombre);
             $stmt->bindParam(':nombre_comercial', $nombre_comercial);
             $stmt->bindValue(':gtin', $gtin !== '' ? $gtin : null);
-            $stmt->bindParam(':principio_activo', $principio_activo);
-            $stmt->bindParam(':concentracion', $concentracion);
+            $stmt->bindValue(':principio_activo', $principio_activo !== '' ? $principio_activo : null);
+            $stmt->bindValue(':concentracion', $concentracion !== '' ? $concentracion : null);
             $stmt->bindParam(':stock_minimo', $stock_minimo);
             $stmt->bindParam(':stock_maximo', $stock_maximo);
             $stmt->bindParam(':punto_pedido', $punto_pedido);
             $stmt->bindParam(':clasificacion_abc', $clasificacion_abc);
             $stmt->bindParam(':requiere_receta', $requiere_receta);
-            $stmt->bindParam(':psicofarmacos', $psicofarmacos);
-            $stmt->bindParam(':controlado', $controlado);
             $stmt->bindParam(':tipo', $tipo);
             $stmt->bindParam(':id_forma_farmaceutica', $id_forma_farmaceutica);
             
@@ -154,6 +153,20 @@ $presentaciones = $db->query("SELECT * FROM presentaciones WHERE activo = 1 ORDE
                 ffSelect.style.background = 'white';
             }
             
+            // Principio activo y concentración: solo para medicamentos
+            const datosMed = document.getElementById('datos-medicamento');
+            datosMed.hidden = (tipo !== 'medicamento');
+            if(datosMed.hidden) {
+                datosMed.querySelectorAll('input').forEach(i => i.value = '');
+            }
+            
+            // Control Normativo: solo para medicamentos
+            const normativo = document.getElementById('control-normativo');
+            normativo.hidden = (tipo !== 'medicamento');
+            if(normativo.hidden) {
+                document.getElementById('requiere_receta').checked = false;
+            }
+            
             // Filtrar Presentaciones
             presSelect.innerHTML = '<option value="">Seleccione...</option>';
             
@@ -187,43 +200,6 @@ $presentaciones = $db->query("SELECT * FROM presentaciones WHERE activo = 1 ORDE
         
         <div class="form-container">
             <form method="POST" action="">
-                <h3 class="section-title">Información Básica</h3>
-                
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Nombre Genérico <span class="required">*</span></label>
-                        <input type="text" name="nombre" required placeholder="Ej: Paracetamol 500mg">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>Nombre Comercial</label>
-                        <input type="text" name="nombre_comercial" placeholder="Ej: Tylenol">
-                    </div>
-                </div>
-                
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>GTIN / Código de barras</label>
-                        <input type="text" name="gtin" maxlength="14" inputmode="numeric" pattern="[0-9]{8}|[0-9]{12,14}"
-                               title="GTIN: 8, 12, 13 o 14 dígitos (opcional)" placeholder="Ej: 7791234567890 (opcional)"
-                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
-                               value="<?php echo htmlspecialchars($_POST['gtin'] ?? ''); ?>">
-                        <small>Lo usa el remito de devolución</small>
-                    </div>
-                </div>
-                
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Principio Activo</label>
-                        <input type="text" name="principio_activo" placeholder="Ej: Paracetamol">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>Concentración</label>
-                        <input type="text" name="concentracion" placeholder="Ej: 500mg">
-                    </div>
-                </div>
-                
                 <h3 class="section-title">Clasificación</h3>
                 
                 <div class="form-grid">
@@ -260,6 +236,46 @@ $presentaciones = $db->query("SELECT * FROM presentaciones WHERE activo = 1 ORDE
                     </div>
                 </div>
                 
+                <h3 class="section-title">Información Básica</h3>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Nombre Genérico <span class="required">*</span></label>
+                        <input type="text" name="nombre" required placeholder="Ej: Paracetamol 500mg">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Nombre Comercial</label>
+                        <input type="text" name="nombre_comercial" placeholder="Ej: Tylenol">
+                    </div>
+                </div>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>GTIN / Código de barras</label>
+                        <input type="text" name="gtin" maxlength="14" inputmode="numeric" pattern="[0-9]{8}|[0-9]{12,14}"
+                               title="GTIN: 8, 12, 13 o 14 dígitos (opcional)" placeholder="Ej: 7791234567890 (opcional)"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                               value="<?php echo htmlspecialchars($_POST['gtin'] ?? ''); ?>">
+                        <small>Lo usa el remito de devolución</small>
+                    </div>
+                </div>
+                
+                <!-- Solo se muestra cuando el tipo es Medicamento (ver toggleFormaFarmaceutica) -->
+                <div id="datos-medicamento" hidden>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Principio Activo</label>
+                            <input type="text" name="principio_activo" placeholder="Ej: Paracetamol">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>Concentración</label>
+                            <input type="text" name="concentracion" placeholder="Ej: 500mg">
+                        </div>
+                    </div>
+                </div>
+                
                 <h3 class="section-title">Control de Stock</h3>
                 
                 <div class="form-grid">
@@ -290,23 +306,16 @@ $presentaciones = $db->query("SELECT * FROM presentaciones WHERE activo = 1 ORDE
                     </div>
                 </div>
                 
-                <h3 class="section-title">Control Normativo</h3>
-                
-                <div class="checkbox-group">
-                    <label>
-                        <input type="checkbox" name="requiere_receta">
-                        Requiere Receta Médica
-                    </label>
+                <!-- Solo se muestra cuando el tipo es Medicamento (ver toggleFormaFarmaceutica) -->
+                <div id="control-normativo" hidden>
+                    <h3 class="section-title">Control Normativo</h3>
                     
-                    <label>
-                        <input type="checkbox" name="psicofarmacos">
-                        Psicofármaco
-                    </label>
-                    
-                    <label>
-                        <input type="checkbox" name="controlado">
-                        Medicamento Controlado
-                    </label>
+                    <div class="checkbox-group">
+                        <label>
+                            <input type="checkbox" name="requiere_receta" id="requiere_receta">
+                            Requiere receta médica al momento de la entrega
+                        </label>
+                    </div>
                 </div>
                 
                 <div class="form-actions">

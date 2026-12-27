@@ -96,11 +96,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 
                 <button type="submit" class="btn btn-primary btn-block">Iniciar Sesión</button>
             </form>
-            
-            <div class="login-footer">
-                <!--<p><small>Usuario de prueba: <strong>admin</strong></p><p>Contraseña: <strong>password</strong></small></p> -->
-                <p><small>Usuario de prueba: <strong>CONSULTAR</strong></p><p>Contraseña: <strong></strong></small></p>
-            </div>
         </div>
     </div>
     <script src="/gesifar/assets/js/validacion.js"></script>

@@ -52,7 +52,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 header("Location: index.php?msg=Profesión actualizada");
                 exit();
             } catch(PDOException $e) {
-                $error = "Error: " . $e->getMessage();
+                error_log("GESIFAR config/profesiones/editar: " . $e->getMessage());
+                $error = "No se pudo guardar. Intente nuevamente y, si el problema sigue, avise al administrador";
             }
         }
     }

@@ -53,7 +53,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 exit();
             }
         } catch(PDOException $e) {
-            $error = "Error al eliminar: " . $e->getMessage();
+            error_log("GESIFAR stock/alta/eliminar: " . $e->getMessage());
+            // 23000: restricción de la base (dato repetido o registros asociados)
+            $error = ($e->getCode() == 23000) ? "No se puede eliminar el material porque tiene lotes o movimientos asociados" : "No se pudo eliminar el material. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     } else {
         header("Location: ../index.php");

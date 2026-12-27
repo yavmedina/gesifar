@@ -59,7 +59,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 exit();
             }
         } catch(PDOException $e) {
-            $error = "Error al actualizar: " . $e->getMessage();
+            error_log("GESIFAR usuarios/cambiar_password: " . $e->getMessage());
+            $error = "No se pudo cambiar la contraseña. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }

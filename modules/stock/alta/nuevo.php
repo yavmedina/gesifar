@@ -113,7 +113,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             exit();
         } catch(PDOException $e) {
             $db->rollBack();
-            $error = "Error al guardar: " . $e->getMessage();
+            error_log("GESIFAR stock/alta/nuevo: " . $e->getMessage());
+            $error = "No se pudo guardar. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }

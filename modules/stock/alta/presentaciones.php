@@ -55,10 +55,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion'])) {
                     $mensaje = "Presentación agregada correctamente";
                 }
             } catch(PDOException $e) {
-                if(strpos($e->getMessage(), 'Duplicate') !== false) {
+                // 23000: la presentación ya estaba asignada (clave única material + presentación)
+                if($e->getCode() == 23000) {
                     $error = "Esta presentación ya está asignada a este material";
                 } else {
-                    $error = "Error: " . $e->getMessage();
+                    error_log("GESIFAR stock/alta/presentaciones: " . $e->getMessage());
+                    $error = "No se pudo guardar. Intente nuevamente y, si el problema sigue, avise al administrador";
                 }
             }
         }
@@ -74,7 +76,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion'])) {
                 $mensaje = "Presentación desactivada";
             }
         } catch(PDOException $e) {
-            $error = "Error: " . $e->getMessage();
+            error_log("GESIFAR stock/alta/presentaciones: " . $e->getMessage());
+            $error = "No se pudo desactivar la presentación. Intente nuevamente";
         }
     } elseif($_POST['accion'] == 'activar') {
         $id_pres = (int)$_POST['id_presentacion_material'];
@@ -88,7 +91,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['accion'])) {
                 $mensaje = "Presentación activada";
             }
         } catch(PDOException $e) {
-            $error = "Error: " . $e->getMessage();
+            error_log("GESIFAR stock/alta/presentaciones: " . $e->getMessage());
+            $error = "No se pudo activar la presentación. Intente nuevamente";
         }
     }
 }

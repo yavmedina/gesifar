@@ -42,8 +42,10 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $nombre_comercial = trim($_POST['nombre_comercial']);
     // GTIN opcional: 8, 12, 13 o 14 dígitos
     $gtin = preg_replace('/\D/', '', $_POST['gtin'] ?? '');
-    $principio_activo = trim($_POST['principio_activo']);
-    $concentracion = trim($_POST['concentracion']);
+    // Principio activo, concentración y receta solo aplican a medicamentos (en insumos: NULL / 0)
+    $es_medicamento = ($material['tipo'] == 'medicamento');
+    $principio_activo = $es_medicamento ? trim($_POST['principio_activo'] ?? '') : '';
+    $concentracion = $es_medicamento ? trim($_POST['concentracion'] ?? '') : '';
 
     // Forma farmacéutica: solo aplica a medicamentos
     $id_forma_farmaceutica = null;
@@ -56,9 +58,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $stock_maximo = max(0, (int)$_POST['stock_maximo']);
     $clasificacion_abc = in_array($_POST['clasificacion_abc'] ?? '', ['A', 'B', 'C']) ? $_POST['clasificacion_abc'] : 'C';
 
-    $requiere_receta = isset($_POST['requiere_receta']) ? 1 : 0;
-    $psicofarmacos = isset($_POST['psicofarmacos']) ? 1 : 0;
-    $controlado = isset($_POST['controlado']) ? 1 : 0;
+    $requiere_receta = ($es_medicamento && isset($_POST['requiere_receta'])) ? 1 : 0;
+    // psicofarmacos y controlado ya no se editan (igual que en el alta): conservan el valor guardado
 
     if(empty($nombre)) {
         $error = "El nombre genérico es obligatorio";
@@ -77,25 +78,21 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 stock_maximo = :stock_maximo,
                 punto_pedido = :punto_pedido,
                 clasificacion_abc = :clasificacion_abc,
-                requiere_receta = :requiere_receta,
-                psicofarmacos = :psicofarmacos,
-                controlado = :controlado
+                requiere_receta = :requiere_receta
             WHERE id_material = :id";
 
             $stmt = $db->prepare($query);
             $stmt->bindParam(':nombre', $nombre);
             $stmt->bindParam(':nombre_comercial', $nombre_comercial);
             $stmt->bindValue(':gtin', $gtin !== '' ? $gtin : null);
-            $stmt->bindParam(':principio_activo', $principio_activo);
-            $stmt->bindParam(':concentracion', $concentracion);
+            $stmt->bindValue(':principio_activo', $principio_activo !== '' ? $principio_activo : null);
+            $stmt->bindValue(':concentracion', $concentracion !== '' ? $concentracion : null);
             $stmt->bindValue(':id_forma_farmaceutica', $id_forma_farmaceutica, $id_forma_farmaceutica === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
             $stmt->bindParam(':stock_minimo', $stock_minimo);
             $stmt->bindParam(':stock_maximo', $stock_maximo);
             $stmt->bindParam(':punto_pedido', $punto_pedido);
             $stmt->bindParam(':clasificacion_abc', $clasificacion_abc);
             $stmt->bindParam(':requiere_receta', $requiere_receta);
-            $stmt->bindParam(':psicofarmacos', $psicofarmacos);
-            $stmt->bindParam(':controlado', $controlado);
             $stmt->bindParam(':id', $id);
 
             if($stmt->execute()) {
@@ -103,7 +100,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 exit();
             }
         } catch(PDOException $e) {
-            $error = "Error al actualizar: " . $e->getMessage();
+            error_log("GESIFAR stock/alta/editar: " . $e->getMessage());
+            $error = "No se pudo guardar el material. Intente nuevamente";
         }
     }
 
@@ -119,9 +117,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         'punto_pedido' => $punto_pedido,
         'stock_maximo' => $stock_maximo,
         'clasificacion_abc' => $clasificacion_abc,
-        'requiere_receta' => $requiere_receta,
-        'psicofarmacos' => $psicofarmacos,
-        'controlado' => $controlado
+        'requiere_receta' => $requiere_receta
     ]);
 }
 
@@ -158,7 +154,7 @@ $presentaciones_asignadas = $stmt_pres->fetchAll(PDO::FETCH_COLUMN);
         </div>
 
         <?php if($error): ?>
-            <div class="alert alert-error"><?php echo $error; ?></div>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
 
         <div class="form-container">
@@ -173,6 +169,25 @@ $presentaciones_asignadas = $stmt_pres->fetchAll(PDO::FETCH_COLUMN);
             </div>
 
             <form method="POST" action="">
+                <?php if($material['tipo'] == 'medicamento'): ?>
+                    <h3 class="section-title">Clasificación</h3>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Forma Farmacéutica</label>
+                            <select name="id_forma_farmaceutica">
+                                <option value="">Seleccione...</option>
+                                <?php foreach($formas as $forma): ?>
+                                    <option value="<?php echo $forma['id_forma_farmaceutica']; ?>"
+                                        <?php echo $material['id_forma_farmaceutica'] == $forma['id_forma_farmaceutica'] ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($forma['descripcion']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
                 <h3 class="section-title">Información Básica</h3>
 
                 <div class="form-grid">
@@ -198,33 +213,16 @@ $presentaciones_asignadas = $stmt_pres->fetchAll(PDO::FETCH_COLUMN);
                     </div>
                 </div>
 
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Principio Activo</label>
-                        <input type="text" name="principio_activo" value="<?php echo htmlspecialchars($material['principio_activo'] ?? ''); ?>">
-                    </div>
-
-                    <div class="form-group">
-                        <label>Concentración</label>
-                        <input type="text" name="concentracion" value="<?php echo htmlspecialchars($material['concentracion'] ?? ''); ?>">
-                    </div>
-                </div>
-
                 <?php if($material['tipo'] == 'medicamento'): ?>
-                    <h3 class="section-title">Clasificación</h3>
-
                     <div class="form-grid">
                         <div class="form-group">
-                            <label>Forma Farmacéutica</label>
-                            <select name="id_forma_farmaceutica">
-                                <option value="">Seleccione...</option>
-                                <?php foreach($formas as $forma): ?>
-                                    <option value="<?php echo $forma['id_forma_farmaceutica']; ?>"
-                                        <?php echo $material['id_forma_farmaceutica'] == $forma['id_forma_farmaceutica'] ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($forma['descripcion']); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <label>Principio Activo</label>
+                            <input type="text" name="principio_activo" value="<?php echo htmlspecialchars($material['principio_activo'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Concentración</label>
+                            <input type="text" name="concentracion" value="<?php echo htmlspecialchars($material['concentracion'] ?? ''); ?>">
                         </div>
                     </div>
                 <?php endif; ?>
@@ -259,24 +257,16 @@ $presentaciones_asignadas = $stmt_pres->fetchAll(PDO::FETCH_COLUMN);
                     </div>
                 </div>
 
-                <h3 class="section-title">Control Normativo</h3>
+                <?php if($material['tipo'] == 'medicamento'): ?>
+                    <h3 class="section-title">Control Normativo</h3>
 
-                <div class="checkbox-group">
-                    <label>
-                        <input type="checkbox" name="requiere_receta" <?php echo $material['requiere_receta'] ? 'checked' : ''; ?>>
-                        Requiere Receta Médica
-                    </label>
-
-                    <label>
-                        <input type="checkbox" name="psicofarmacos" <?php echo $material['psicofarmacos'] ? 'checked' : ''; ?>>
-                        Psicofármaco
-                    </label>
-
-                    <label>
-                        <input type="checkbox" name="controlado" <?php echo $material['controlado'] ? 'checked' : ''; ?>>
-                        Medicamento Controlado
-                    </label>
-                </div>
+                    <div class="checkbox-group">
+                        <label>
+                            <input type="checkbox" name="requiere_receta" <?php echo $material['requiere_receta'] ? 'checked' : ''; ?>>
+                            Requiere receta médica al momento de la entrega
+                        </label>
+                    </div>
+                <?php endif; ?>
 
                 <div class="form-actions">
                     <a href="../index.php" class="btn btn-secondary">Cancelar</a>

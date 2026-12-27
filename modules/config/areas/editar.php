@@ -50,7 +50,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 exit();
             }
         } catch(PDOException $e) {
-            $error = "Error: " . $e->getMessage();
+            error_log("GESIFAR config/areas/editar: " . $e->getMessage());
+            $error = "No se pudo guardar. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }

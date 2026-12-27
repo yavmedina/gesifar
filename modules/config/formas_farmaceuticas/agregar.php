@@ -31,7 +31,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             header("Location: index.php?msg=Forma farmacéutica agregada correctamente");
             exit();
         } catch(PDOException $e) {
-            $error = "Error al guardar: " . $e->getMessage();
+            error_log("GESIFAR config/formas_farmaceuticas/agregar: " . $e->getMessage());
+            $error = "No se pudo guardar. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }

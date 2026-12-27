@@ -271,8 +271,10 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
         </div>
         <!-- FIN FILA 1 -->
 
-        <!-- FILA 2 INICIO: Presentaciones y Control Normativo -->
-        <div class="detail-grid">
+        <!-- FILA 2 INICIO: Presentaciones y Control Normativo (solo medicamentos).
+             En insumos no hay control normativo: Presentaciones ocupa todo el ancho -->
+        <?php $es_medicamento = ($material['tipo'] == 'medicamento'); ?>
+        <div class="<?php echo $es_medicamento ? 'detail-grid' : ''; ?>">
             <!-- Presentaciones -->
             <div class="detail-card">
                 <h3>📦 Presentaciones Disponibles</h3>
@@ -309,31 +311,19 @@ $movimientos = $stmt_mov->fetchAll(PDO::FETCH_ASSOC);
                 </div>
             </div>
             
-            <!-- Control Normativo -->
-            <div class="detail-card">
-                <h3>⚕️ Control Normativo</h3>
+            <?php if($es_medicamento): ?>
+                <!-- Control Normativo: igual que en el alta y en Editar, solo la receta -->
+                <div class="detail-card">
+                    <h3>⚕️ Control Normativo</h3>
                     <div class="detail-row">
                         <?php if($material['requiere_receta']): ?>
-                            ✅  Requiere receta médica
+                            ✅  Requiere receta médica al momento de la entrega
                         <?php else: ?>
                             ❌  No requiere receta
                         <?php endif; ?>
                     </div>
-                    <div class="detail-row">
-                        <?php if($material['psicofarmacos']): ?>
-                            ✅  Psicofármaco
-                        <?php else: ?>
-                            ❌  No es psicofármaco
-                        <?php endif; ?>
-                    </div>
-                    <div class="detail-row">
-                        <?php if($material['controlado']): ?>
-                            ✅  Medicamento controlado
-                        <?php else: ?>
-                            ❌  No es controlado
-                        <?php endif; ?>
-                    </div>
-            </div>
+                </div>
+            <?php endif; ?>
         </div>
         <!-- FILA 2 - FIN -->
     

@@ -64,7 +64,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 exit();
             }
         } catch(PDOException $e) {
-            $error = "Error al actualizar: " . $e->getMessage();
+            error_log("GESIFAR usuarios/editar: " . $e->getMessage());
+            // 23000: restricción de la base (dato repetido o registros asociados)
+            $error = ($e->getCode() == 23000) ? "Ya existe un usuario con ese nombre de usuario" : "No se pudo guardar. Intente nuevamente y, si el problema sigue, avise al administrador";
         }
     }
 }

@@ -37,8 +37,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     if($inst['razon_social'] === '') {
         $error = "La razón social es obligatoria";
-    } elseif($inst['cuit'] !== '' && !preg_match('/^\d{2}-?\d{8}-?\d$/', $inst['cuit'])) {
-        $error = "El CUIT debe tener 11 dígitos (con o sin guiones: XX-XXXXXXXX-X)";
+    } elseif($inst['cuit'] === '') {
+        // Obligatorio: el remito de devolución tiene que identificar al emisor con su CUIT
+        $error = "El CUIT es obligatorio";
+    } elseif(!preg_match('/^\d{11}$/', $inst['cuit'])) {
+        // Igual que en Proveedores: solo los 11 dígitos, sin guiones ni espacios
+        $error = "El CUIT debe tener 11 dígitos, solo números (sin guiones)";
     } elseif($inst['email'] !== '' && !filter_var($inst['email'], FILTER_VALIDATE_EMAIL)) {
         $error = "El email no es válido";
     } elseif($inst['gln'] !== '' && strlen($inst['gln']) != 13) {
@@ -114,9 +118,11 @@ function v($inst, $campo) {
 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>CUIT</label>
-                        <input type="text" name="cuit" maxlength="13" pattern="\d{2}-?\d{8}-?\d" title="11 dígitos: XX-XXXXXXXX-X"
-                               value="<?php echo v($inst, 'cuit'); ?>" placeholder="XX-XXXXXXXX-X">
+                        <label>CUIT <span class="required">*</span></label>
+                        <input type="text" name="cuit" required inputmode="numeric" maxlength="11" pattern="[0-9]{11}"
+                               title="CUIT: 11 dígitos, solo números" placeholder="11 dígitos, sin guiones"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                               value="<?php echo v($inst, 'cuit'); ?>">
                     </div>
                     <div class="form-group">
                         <label>Condición IVA</label>

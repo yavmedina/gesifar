@@ -38,6 +38,10 @@ $query = "SELECT COUNT(DISTINCT l.id_material) as total
             AND l.fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)";
 $stmt = $db->query($query);
 $materiales_por_vencer = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+
+// Instalación nueva: avisa a quien administra la configuración que faltan los datos de la institución
+require_once 'includes/institucion.php';
+$faltan_institucion = datosInstitucionFaltantes($db);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -57,6 +61,14 @@ $materiales_por_vencer = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
             <h1>Dashboard</h1>
             <p>Bienvenido, <?php echo htmlspecialchars($_SESSION['nombre'] ?? ''); ?></p>
         </div>
+
+        <?php if($faltan_institucion && tienePermiso('config.ver')): ?>
+            <div class="warning-box">
+                <strong>⚠️ Faltan datos de la institución:</strong> <?php echo implode(' y ', $faltan_institucion); ?>.
+                Son obligatorios para emitir remitos de devolución.
+                <a href="modules/config/institucion/index.php">Completarlos en Configuración → Institución</a>
+            </div>
+        <?php endif; ?>
         
         <?php
         // Cada tarjeta es un link solo si el usuario puede entrar a esa pantalla

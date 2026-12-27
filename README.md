@@ -27,12 +27,19 @@ Proyecto final para la carrera de Analista de Sistemas - Gestión de inventario 
 **En desarrollo activo** - 
 
 ## 📝 Instalación
+
+La guía completa, paso a paso, para servidores LAMP (Linux) y WAMP (Windows) está en
+**`docs/GESIFAR_Manual_de_instalacion.docx`**.
+
+Resumen:
 ```bash
 # Clonar el repositorio
 git clone https://github.com/yavmedina/gesifar.git
 
-# Configurar base de datos
-# Importar database.sql en MySQL
+# Copiar la carpeta gesifar a la raíz pública del servidor (debe llamarse "gesifar")
+
+# Crear una base vacía (utf8mb4_unicode_ci) e importar sql/instalacion.sql
+# Usuario inicial: admin / Gesifar.2027  (cambiar la contraseña en el primer ingreso)
 
 # Configurar archivo de conexión
 # Copiar config/database.example.php a config/database.php
@@ -46,4 +53,4 @@ git clone https://github.com/yavmedina/gesifar.git
 
 ## 📄 Licencia
 
-Este proyecto es de uso académico.
+Este proyecto es de uso académico.

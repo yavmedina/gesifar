@@ -12,6 +12,7 @@ verificarPermiso('stock.remitos');
 require_once '../../../config/database.php';
 require_once '_comun.php';
 require_once '_pdf.php';
+require_once '../../../includes/institucion.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -108,6 +109,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
         if($accion == 'emitir') {
+            // Sin razón social y CUIT de la institución el remito no identifica a su emisor
+            $faltan = datosInstitucionFaltantes($db);
+            if($faltan) {
+                throw new RuntimeException("Antes de emitir, complete " . implode(' y ', $faltan) . " de la institución en Configuración → Institución");
+            }
+
             $db->beginTransaction();
 
             // Numeración: se bloquea la fila de la institución para que dos emisiones simultáneas
@@ -354,7 +361,17 @@ $total_unidades = array_sum(array_column($items, 'cantidad'));
             <form method="POST" class="d-inline" onsubmit="return confirm('¿Eliminar este borrador?')">
                 <button type="submit" name="accion" value="eliminar" class="btn btn-secondary">🗑️ Eliminar borrador</button>
             </form>
-            <?php if(count($items) > 0): ?>
+            <?php $faltan_institucion = datosInstitucionFaltantes($db); ?>
+            <?php if(count($items) > 0 && $faltan_institucion): ?>
+                <div class="warning-box">
+                    ⚠️ Para emitir falta completar <?php echo implode(' y ', $faltan_institucion); ?> de la institución.
+                    <?php if(tienePermiso('config.ver')): ?>
+                        <a href="../../config/institucion/index.php">Ir a Configuración → Institución</a>
+                    <?php else: ?>
+                        Avise al administrador.
+                    <?php endif; ?>
+                </div>
+            <?php elseif(count($items) > 0): ?>
                 <!-- Emitir guarda también los datos del traslado (usa el formulario de arriba) -->
                 <button type="submit" form="form-remito" name="accion" value="emitir" class="btn btn-success btn-lg"
                         onclick="return confirm('Al emitir, el remito recibe número y ya no se puede modificar. ¿Continuar?')">
